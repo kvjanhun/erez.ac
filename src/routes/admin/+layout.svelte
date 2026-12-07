@@ -1,0 +1,147 @@
+<script lang="ts">
+import '$lib/styles/admin.css';
+import { page } from '$app/state';
+import type { Snippet } from 'svelte';
+import ArrowUpRightIcon from '~icons/hugeicons/arrow-up-right-01';
+import LayoutGridIcon from '~icons/hugeicons/dashboard-square-01';
+import ImageIcon from '~icons/hugeicons/image-02';
+import LayersIcon from '~icons/hugeicons/layers-01';
+import LogOutIcon from '~icons/hugeicons/logout-03';
+import UserIcon from '~icons/hugeicons/user';
+import type { LayoutData } from './$types';
+
+const { data, children }: { data: LayoutData; children: Snippet } = $props();
+
+const navItems = [
+	{ href: '/admin', label: 'Profile & Intro', icon: UserIcon },
+	{ href: '/admin/projects', label: 'Projects & Images', icon: LayoutGridIcon },
+	{ href: '/admin/gallery', label: 'Gallery', icon: ImageIcon },
+	{ href: '/admin/stack', label: 'Tech Stack', icon: LayersIcon }
+];
+</script>
+
+<svelte:head>
+	<meta name="robots" content="noindex, nofollow" />
+</svelte:head>
+
+{#if !data.admin}
+	{@render children()}
+{:else}
+	<div class="admin-shell">
+		<header class="admin-bar">
+			<div class="bar-left">
+				<span class="bar-brand">erez.ac / admin</span>
+				<span class="bar-meta">{data.storageDriver} · {data.mediaDriver}</span>
+			</div>
+
+			<nav class="bar-nav" aria-label="Admin sections">
+				{#each navItems as item (item.href)}
+					{@const Icon = item.icon}
+					<a
+						href={item.href}
+						class="bar-link"
+						aria-current={page.url.pathname === item.href ? 'page' : undefined}
+					>
+						<Icon width={15} height={15} aria-hidden="true" />
+						<span>{item.label}</span>
+					</a>
+				{/each}
+			</nav>
+
+			<div class="bar-right">
+				<a href="/" class="bar-link" target="_blank" rel="noreferrer">
+					<span>Live site</span>
+					<ArrowUpRightIcon width={14} height={14} aria-hidden="true" />
+				</a>
+				<form method="POST" action="/admin/auth/logout">
+					<button type="submit" class="bar-link logout-btn">
+						<LogOutIcon width={14} height={14} aria-hidden="true" />
+						<span>Sign out</span>
+					</button>
+				</form>
+			</div>
+		</header>
+
+		<main class="admin-main">
+			{@render children()}
+		</main>
+	</div>
+{/if}
+
+<style>
+	.admin-shell {
+		min-block-size: 100dvh;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.admin-bar {
+		background: var(--slab);
+		color: var(--slab-ink);
+		padding: 0.8rem clamp(1rem, 3vw, 2rem);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem 1.25rem;
+		border-block-end: 1px solid var(--slab-border);
+	}
+
+	.bar-left {
+		display: flex;
+		align-items: baseline;
+		gap: 0.75rem;
+		font-family: var(--font-mono);
+	}
+
+	.bar-brand {
+		font-size: 0.88rem;
+		font-weight: 500;
+		color: var(--accent);
+	}
+
+	.bar-meta {
+		font-size: 0.7rem;
+		color: var(--slab-muted);
+	}
+
+	.bar-nav,
+	.bar-right {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem;
+	}
+
+	.bar-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.4rem 0.7rem;
+		border-radius: 6px;
+		border: 1px solid transparent;
+		background: transparent;
+		color: var(--slab-muted);
+		text-decoration: none;
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+		cursor: pointer;
+	}
+	.bar-link:hover {
+		color: var(--slab-ink);
+		background: var(--slab-hover);
+	}
+	.bar-link[aria-current='page'] {
+		background: var(--slab-active);
+		border-color: var(--accent);
+		color: var(--slab-ink);
+	}
+
+	.admin-main {
+		max-inline-size: 62rem;
+		inline-size: 100%;
+		margin-inline: auto;
+		padding: clamp(1.5rem, 3.5vw, 2.5rem) clamp(1rem, 3vw, 2rem) 4rem;
+		box-sizing: border-box;
+	}
+</style>

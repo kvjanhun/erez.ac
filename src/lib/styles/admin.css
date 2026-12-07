@@ -1,0 +1,177 @@
+@layer components {
+	.admin-shell .panel,
+	.admin-shell .stack {
+		display: grid;
+		gap: 1.35rem;
+	}
+
+	.admin-shell .grid {
+		display: grid;
+		gap: 1.1rem;
+	}
+
+	.admin-shell .card {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		padding: clamp(1.25rem, 3vw, 1.75rem);
+		display: grid;
+		gap: 1.15rem;
+	}
+
+	.admin-shell .head,
+	.admin-shell .row-head {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.75rem 1rem;
+	}
+
+	.admin-shell .head {
+		align-items: flex-end;
+	}
+
+	.admin-shell .stamp {
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: var(--ink-muted);
+	}
+
+	.admin-shell .sub-h2 {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-family: var(--font-head);
+		font-size: 1.05rem;
+		font-weight: 500;
+	}
+
+	.admin-shell .two-col,
+	.admin-shell .three-col,
+	.admin-shell .four-col,
+	.admin-shell .five-col {
+		display: grid;
+		grid-template-columns: 1fr;
+		gap: 0.85rem;
+	}
+
+	@media (min-width: 44rem) {
+		.admin-shell .two-col {
+			grid-template-columns: 1fr 1fr;
+		}
+		.admin-shell .three-col {
+			grid-template-columns: 1fr 1fr auto;
+			align-items: end;
+		}
+		.admin-shell .four-col {
+			grid-template-columns: 1.1fr 1.1fr 0.9fr 0.55fr;
+		}
+		.admin-shell .five-col {
+			grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+		}
+	}
+
+	.admin-shell .field {
+		display: grid;
+		gap: 0.3rem;
+	}
+
+	.admin-shell .field label,
+	.admin-shell legend {
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--ink-muted);
+		padding: 0;
+	}
+
+	.admin-shell input:not([type="checkbox"]),
+	.admin-shell select,
+	.admin-shell textarea {
+		box-sizing: border-box;
+		inline-size: 100%;
+		padding: 0.6rem 0.75rem;
+		background: var(--bg);
+		border: 1px solid var(--border-strong);
+		border-radius: 8px;
+		font-size: 0.9rem;
+	}
+
+	.admin-shell :is(input, select, textarea):user-invalid,
+	.admin-shell :is(input, select, textarea)[aria-invalid="true"] {
+		border-color: var(--status-err);
+	}
+
+	.admin-shell .field-error {
+		font-size: 0.8rem;
+		color: var(--status-err);
+	}
+
+	.admin-shell .check-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+	}
+
+	.admin-shell .fieldset-box {
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		padding: 1rem;
+		margin: 0;
+		display: grid;
+		gap: 0.85rem;
+	}
+
+	.admin-shell .sub-card {
+		background: var(--bg);
+		border: 1px solid var(--border);
+		border-radius: 8px;
+		padding: 0.9rem;
+		display: grid;
+		gap: 0.75rem;
+	}
+
+	.admin-shell .sub-card :is(input, select, textarea) {
+		background: var(--surface);
+	}
+
+	.admin-shell .btn-row {
+		display: flex;
+		justify-content: flex-end;
+		gap: 0.5rem;
+	}
+
+	.admin-shell .tiny {
+		min-block-size: 2rem;
+		padding-inline: 0.65rem;
+		font-size: 0.72rem;
+	}
+
+	.admin-shell .banner {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.75rem 1rem;
+		border-radius: 8px;
+		font-size: 0.88rem;
+	}
+
+	.admin-shell .banner.ok {
+		background: color-mix(in oklab, var(--status-ok) 14%, transparent);
+		border: 1px solid var(--status-ok);
+	}
+
+	.admin-shell .banner.err {
+		background: color-mix(in oklab, var(--status-err) 14%, transparent);
+		border: 1px solid var(--status-err);
+	}
+
+	.admin-shell .empty {
+		color: var(--ink-muted);
+		font-size: 0.92rem;
+	}
+}

@@ -1,0 +1,59 @@
+@layer reset, tokens, base, layout, components, utilities;
+
+@layer tokens {
+	:root {
+		color-scheme: light dark;
+
+		&:has(> head > meta[name="color-scheme"][content="dark"]) {
+			color-scheme: dark;
+		}
+		&:has(> head > meta[name="color-scheme"][content="light"]) {
+			color-scheme: light;
+		}
+
+		/* Typography: clean multi-sans architectural pairing */
+		--font-head: "Sora", -apple-system, BlinkMacSystemFont, sans-serif;
+		--font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+		--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+		/* Locked Combo Color System:
+		   Light = Slate & Terracotta | Dark = Obsidian & Amber */
+		--bg: light-dark(#f6f3ec, #0a0b0d);
+		--surface: light-dark(#ffffff, #121417);
+		--tint: light-dark(#ebe5d9, #191c21);
+		--ink: light-dark(#15181d, #f0f1f3);
+		--ink-muted: light-dark(#555a63, #9aa0aa);
+		--border: light-dark(rgba(21, 24, 29, 0.12), rgba(240, 241, 243, 0.13));
+		--border-strong: light-dark(rgba(21, 24, 29, 0.28), rgba(240, 241, 243, 0.28));
+
+		--slab: light-dark(#1e242c, #131518);
+		--slab-deep: light-dark(#13171d, #090a0c);
+		--slab-ink: light-dark(#f6f3ec, #f3f4f5);
+		--slab-muted: light-dark(rgba(246, 243, 236, 0.72), rgba(243, 244, 245, 0.68));
+		--slab-border: light-dark(rgba(246, 243, 236, 0.14), rgba(243, 244, 245, 0.14));
+		--slab-hover: light-dark(rgba(246, 243, 236, 0.08), rgba(243, 244, 245, 0.07));
+		--slab-active: light-dark(rgba(235, 111, 71, 0.18), rgba(240, 160, 48, 0.16));
+
+		--accent: light-dark(#eb6f47, #f0a030);
+		--accent-ink: light-dark(#ffffff, #111317);
+		--accent-on-surface: light-dark(#c44720, #f0a030);
+		--accent-on-surface-ink: light-dark(#ffffff, #111317);
+
+		--status-ok: light-dark(#1b6b46, #5fc492);
+		--status-err: light-dark(#b3261e, #f2746d);
+	}
+
+	@media (forced-colors: active) {
+		:root {
+			--bg: Canvas;
+			--surface: Canvas;
+			--tint: Canvas;
+			--ink: CanvasText;
+			--ink-muted: CanvasText;
+			--slab: Canvas;
+			--slab-ink: CanvasText;
+			--accent: Highlight;
+			--accent-on-surface: Highlight;
+		}
+	}
+}

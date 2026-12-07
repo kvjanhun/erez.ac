@@ -1,0 +1,74 @@
+import type { SiteContent } from '$lib/schemas/content';
+
+export interface SitemapEntry {
+	path: string;
+	lastmod: string;
+}
+
+function maxIsoDate(dates: string[]): string {
+	const valid = dates.filter((d) => !Number.isNaN(Date.parse(d))).sort();
+	return valid.at(-1) ?? new Date().toISOString();
+}
+
+function escapeXml(value: string): string {
+	return value
+		.replaceAll('&', '&amp;')
+		.replaceAll('<', '&lt;')
+		.replaceAll('>', '&gt;')
+		.replaceAll('"', '&quot;')
+		.replaceAll("'", '&apos;');
+}
+
+export function computeSitemapEntries(content: SiteContent): SitemapEntry[] {
+	const projectsLastmod = maxIsoDate([
+		content.profile.updatedAt,
+		...content.projects.filter((p) => p.published).map((p) => p.updatedAt),
+		...content.gallery.filter((g) => g.published).map((g) => g.updatedAt)
+	]);
+
+	const stackLastmod = maxIsoDate([
+		content.profile.updatedAt,
+		...content.stack.map((s) => s.updatedAt)
+	]);
+
+	return [
+		{ path: '/', lastmod: content.profile.updatedAt },
+		{ path: '/projects', lastmod: projectsLastmod },
+		{ path: '/stack', lastmod: stackLastmod },
+		{ path: '/contact', lastmod: content.profile.updatedAt }
+	];
+}
+
+export function renderSitemapXml(siteUrl: string, content: SiteContent): string {
+	const base = siteUrl.replace(/\/+$/, '');
+	const entries = computeSitemapEntries(content);
+
+	const urls: string[] = [];
+
+	for (const entry of entries) {
+		const enHref = `${base}${entry.path}`;
+		const fiHref = `${base}${entry.path === '/' ? '/fi' : `/fi${entry.path}`}`;
+
+		for (const loc of [enHref, fiHref]) {
+			urls.push(
+				[
+					'  <url>',
+					`    <loc>${escapeXml(loc)}</loc>`,
+					`    <lastmod>${escapeXml(entry.lastmod)}</lastmod>`,
+					`    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(enHref)}" />`,
+					`    <xhtml:link rel="alternate" hreflang="fi" href="${escapeXml(fiHref)}" />`,
+					`    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(enHref)}" />`,
+					'  </url>'
+				].join('\n')
+			);
+		}
+	}
+
+	return [
+		'<?xml version="1.0" encoding="UTF-8"?>',
+		'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
+		...urls,
+		'</urlset>',
+		''
+	].join('\n');
+}

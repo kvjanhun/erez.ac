@@ -1,0 +1,174 @@
+import type { Firestore } from '@google-cloud/firestore';
+import { describe, expect, it, vi } from 'vitest';
+import { createDefaultContent } from './defaults';
+import { FirestoreContentStore } from './firestore-store';
+
+type StoredCollections = Map<string, Map<string, Record<string, unknown>>>;
+
+/**
+ * Minimal in-memory Firestore fake implementing the exact subset of APIs
+ * used by FirestoreContentStore (collection, doc, get, set, delete, orderBy, batch).
+ */
+function createFakeFirestore(initial?: Record<string, Record<string, Record<string, unknown>>>) {
+	const store: StoredCollections = new Map();
+	if (initial) {
+		for (const [col, docs] of Object.entries(initial)) {
+			store.set(col, new Map(Object.entries(docs)));
+		}
+	}
+
+	const getCol = (name: string) => {
+		let col = store.get(name);
+		if (!col) {
+			col = new Map();
+			store.set(name, col);
+		}
+		return col;
+	};
+
+	const makeDocRef = (colName: string, docId: string) => ({
+		__col: colName,
+		__id: docId,
+		async get() {
+			const val = getCol(colName).get(docId);
+			return {
+				id: docId,
+				exists: val !== undefined,
+				data: () => (val ? structuredClone(val) : undefined)
+			};
+		},
+		async set(data: Record<string, unknown>) {
+			getCol(colName).set(docId, structuredClone(data));
+		},
+		async delete() {
+			getCol(colName).delete(docId);
+		}
+	});
+
+	const db = {
+		collection(colName: string) {
+			return {
+				doc(docId: string) {
+					return makeDocRef(colName, docId);
+				},
+				orderBy(field: string, direction: 'asc' | 'desc' = 'asc') {
+					return {
+						async get() {
+							const entries = [...getCol(colName).entries()].sort(([, a], [, b]) => {
+								const av = Number(a[field] ?? 0);
+								const bv = Number(b[field] ?? 0);
+								return direction === 'asc' ? av - bv : bv - av;
+							});
+							return {
+								empty: entries.length === 0,
+								docs: entries.map(([id, data]) => ({
+									id,
+									exists: true,
+									data: () => structuredClone(data)
+								}))
+							};
+						}
+					};
+				}
+			};
+		},
+		batch() {
+			const ops: Array<() => void> = [];
+			return {
+				set(ref: { __col: string; __id: string }, data: Record<string, unknown>) {
+					ops.push(() => {
+						getCol(ref.__col).set(ref.__id, structuredClone(data));
+					});
+				},
+				async commit() {
+					for (const op of ops) op();
+				}
+			};
+		}
+	};
+
+	return { db: db as unknown as Firestore, store };
+}
+
+describe('FirestoreContentStore contract', () => {
+	it('auto-seeds empty Firestore on first boot and persists granular documents', async () => {
+		const { db, store } = createFakeFirestore();
+		const contentStore = new FirestoreContentStore(db);
+
+		const content = await contentStore.getSiteContent();
+		expect(content.profile.domain).toBe('erez.ac');
+		expect(store.get('site')?.has('profile')).toBe(true);
+		expect(store.get('projects')?.has('sanakenno')).toBe(true);
+		expect(store.get('stack')?.size).toBeGreaterThan(0);
+	});
+
+	it('supports CRUD operations and sorts documents by sortOrder', async () => {
+		const { db } = createFakeFirestore();
+		const contentStore = new FirestoreContentStore(db);
+		const defaults = createDefaultContent();
+
+		const baseProject = defaults.projects[0];
+		if (!baseProject) throw new Error('Expected default seed project');
+
+		await contentStore.saveProfile({ ...defaults.profile, name: 'Updated Name' });
+		await contentStore.saveProject({
+			...baseProject,
+			id: 'second',
+			title: 'Second',
+			sortOrder: 5
+		});
+		await contentStore.saveProject({
+			...baseProject,
+			id: 'first',
+			title: 'First',
+			sortOrder: 1
+		});
+		await contentStore.saveGalleryItem({
+			id: 'photo-1',
+			url: 'https://storage.googleapis.com/bucket/gallery/a.webp',
+			title: { en: 'A', fi: 'A' },
+			caption: { en: 'Cap', fi: 'Kuvateksti' },
+			sortOrder: 0,
+			published: true,
+			updatedAt: '2026-12-06T20:00:00.000Z'
+		});
+
+		const loaded = await contentStore.getSiteContent();
+		expect(loaded.profile.name).toBe('Updated Name');
+		expect(loaded.projects.map((p) => p.id)).toEqual(['first', 'second']);
+		expect(loaded.gallery).toHaveLength(1);
+
+		await contentStore.deleteProject('second');
+		await contentStore.deleteGalleryItem('photo-1');
+		const afterDelete = await contentStore.getSiteContent();
+		expect(afterDelete.projects.map((p) => p.id)).toEqual(['first']);
+		expect(afterDelete.gallery).toHaveLength(0);
+	});
+
+	it('skips corrupt documents and falls back on invalid profile instead of crashing the site', async () => {
+		const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const defaults = createDefaultContent();
+		const { db } = createFakeFirestore({
+			site: {
+				profile: { broken: true }
+			},
+			projects: {
+				valid: defaults.projects[0] as unknown as Record<string, unknown>,
+				corrupt: { title: 12345, sortOrder: 1 }
+			},
+			stack: {
+				interface: defaults.stack[0] as unknown as Record<string, unknown>,
+				bad: { entries: [] }
+			}
+		});
+
+		const contentStore = new FirestoreContentStore(db);
+		const content = await contentStore.getSiteContent();
+
+		expect(content.profile.domain).toBe('erez.ac');
+		expect(content.projects.map((p) => p.id)).toEqual(['valid']);
+		expect(content.stack.map((s) => s.id)).toEqual(['interface']);
+		expect(errSpy).toHaveBeenCalledTimes(3);
+		errSpy.mockRestore();
+	});
+});

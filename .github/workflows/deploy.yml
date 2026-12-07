@@ -1,0 +1,160 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GCP_REGION: europe-north1
+      SERVICE_NAME: erez-ac
+      AR_REPO: erez-ac
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate required repository variables
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          ADMIN_EMAIL: ${{ vars.ADMIN_EMAIL }}
+          GCS_MEDIA_BUCKET: ${{ vars.GCS_MEDIA_BUCKET }}
+        run: |
+          missing=""
+          for var_name in GCP_PROJECT_ID ADMIN_EMAIL GCS_MEDIA_BUCKET; do
+            if [ -z "${!var_name}" ]; then
+              missing="${missing} ${var_name}"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Repository Variables:${missing}"
+            exit 1
+          fi
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Build & push container image
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${AR_REPO}/${SERVICE_NAME}:${GITHUB_SHA}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Prepare Cloud Run runtime flags
+        env:
+          PUBLIC_SITE_URL: ${{ vars.PUBLIC_SITE_URL }}
+          NOINDEX_SITE: ${{ vars.NOINDEX_SITE }}
+          XFF_DEPTH: ${{ vars.XFF_DEPTH }}
+          ADMIN_EMAIL: ${{ vars.ADMIN_EMAIL }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCS_MEDIA_BUCKET: ${{ vars.GCS_MEDIA_BUCKET }}
+          GCS_MEDIA_PUBLIC_BASE_URL: ${{ vars.GCS_MEDIA_PUBLIC_BASE_URL }}
+          CONTACT_FROM_EMAIL: ${{ vars.CONTACT_FROM_EMAIL }}
+          CONTACT_TO_EMAIL: ${{ vars.CONTACT_TO_EMAIL }}
+          GOOGLE_OAUTH_ENABLED: ${{ vars.GOOGLE_OAUTH_ENABLED }}
+          RESEND_SECRET_NAME: ${{ vars.RESEND_SECRET_NAME }}
+          INDEXNOW_SECRET_NAME: ${{ vars.INDEXNOW_SECRET_NAME }}
+          GCP_RUNTIME_SERVICE_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+        run: |
+          ENV_VARS="NODE_ENV=production,ADDRESS_HEADER=x-forwarded-for,XFF_DEPTH=${XFF_DEPTH:-1},BODY_SIZE_LIMIT=6M,STORAGE_DRIVER=firestore,MEDIA_DRIVER=gcs,ADMIN_EMAIL=${ADMIN_EMAIL},GCP_PROJECT_ID=${GCP_PROJECT_ID},GCS_MEDIA_BUCKET=${GCS_MEDIA_BUCKET}"
+
+          if [ -n "$PUBLIC_SITE_URL" ]; then
+            SITE_URL="${PUBLIC_SITE_URL%/}"
+            ENV_VARS="${ENV_VARS},ORIGIN=${SITE_URL},PUBLIC_SITE_URL=${SITE_URL}"
+          else
+            # Pre-domain bootstrap: derive https://*.run.app origin dynamically from Cloud Run proxy headers
+            ENV_VARS="${ENV_VARS},PROTOCOL_HEADER=x-forwarded-proto,HOST_HEADER=x-forwarded-host"
+          fi
+
+          if [ "$NOINDEX_SITE" = "true" ]; then
+            ENV_VARS="${ENV_VARS},NOINDEX_SITE=true"
+          fi
+          if [ -n "$GCS_MEDIA_PUBLIC_BASE_URL" ]; then
+            ENV_VARS="${ENV_VARS},GCS_MEDIA_PUBLIC_BASE_URL=${GCS_MEDIA_PUBLIC_BASE_URL%/}"
+          fi
+          if [ -n "$CONTACT_FROM_EMAIL" ]; then
+            ENV_VARS="${ENV_VARS},CONTACT_FROM_EMAIL=${CONTACT_FROM_EMAIL}"
+          fi
+          if [ -n "$CONTACT_TO_EMAIL" ]; then
+            ENV_VARS="${ENV_VARS},CONTACT_TO_EMAIL=${CONTACT_TO_EMAIL}"
+          fi
+
+          SECRETS="SESSION_SECRET=erez-session-secret:latest"
+          if [ "$GOOGLE_OAUTH_ENABLED" = "true" ]; then
+            SECRETS="${SECRETS},GOOGLE_OAUTH_CLIENT_ID=erez-google-oauth-client-id:latest,GOOGLE_OAUTH_CLIENT_SECRET=erez-google-oauth-client-secret:latest"
+          fi
+          if [ -n "$RESEND_SECRET_NAME" ]; then
+            SECRETS="${SECRETS},RESEND_API_KEY=${RESEND_SECRET_NAME}:latest"
+          fi
+          if [ -n "$INDEXNOW_SECRET_NAME" ]; then
+            SECRETS="${SECRETS},INDEXNOW_KEY=${INDEXNOW_SECRET_NAME}:latest"
+          fi
+
+          SA_FLAG=""
+          if [ -n "$GCP_RUNTIME_SERVICE_ACCOUNT" ]; then
+            SA_FLAG="--service-account=${GCP_RUNTIME_SERVICE_ACCOUNT}"
+          fi
+
+          echo "CLOUDRUN_ENV_VARS=$ENV_VARS" >> "$GITHUB_ENV"
+          echo "CLOUDRUN_SECRETS=$SECRETS" >> "$GITHUB_ENV"
+          echo "CLOUDRUN_SA_FLAG=$SA_FLAG" >> "$GITHUB_ENV"
+
+      - id: deploy
+        name: Deploy to GCP Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          service: ${{ env.SERVICE_NAME }}
+          region: ${{ env.GCP_REGION }}
+          image: ${{ env.IMAGE }}
+          flags: >-
+            --allow-unauthenticated
+            --port=8080
+            --min-instances=0
+            --max-instances=3
+            --cpu=1
+            --memory=512Mi
+            ${{ env.CLOUDRUN_SA_FLAG }}
+            --set-env-vars=${{ env.CLOUDRUN_ENV_VARS }}
+            --set-secrets=${{ env.CLOUDRUN_SECRETS }}
+
+      - name: Smoke-test deployed Cloud Run URL
+        run: |
+          SERVICE_URL="${{ steps.deploy.outputs.url }}"
+          echo "Deployed Cloud Run URI: ${SERVICE_URL}"
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "${SERVICE_URL}/healthz"
+          echo ""
+          {
+            echo "### Cloud Run Deployment"
+            echo "- **Live URI:** ${SERVICE_URL}"
+            echo "- **Health check:** \`${SERVICE_URL}/healthz\` OK"
+          } >> "$GITHUB_STEP_SUMMARY"

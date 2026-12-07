@@ -1,0 +1,49 @@
+{
+	"name": "erez-ac",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@10.33.0",
+	"engines": {
+		"node": ">=22.0.0"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"preview": "vite preview",
+		"start": "node build",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"lint": "biome check .",
+		"format": "biome check --write .",
+		"test:unit": "vitest run",
+		"test:e2e": "playwright test",
+		"verify": "pnpm lint && pnpm check && pnpm test:unit && pnpm build && pnpm test:e2e"
+	},
+	"dependencies": {
+		"@google-cloud/firestore": "^7.11.0",
+		"@google-cloud/storage": "^7.16.0",
+		"file-type": "^22.3.0",
+		"oauth4webapi": "^3.8.9",
+		"sveltekit-superforms": "^3.1.0",
+		"zod": "^3.24.2"
+	},
+	"pnpm": {
+		"onlyBuiltDependencies": ["@biomejs/biome", "esbuild", "protobufjs"]
+	},
+	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
+		"@biomejs/biome": "^1.9.4",
+		"@iconify-json/hugeicons": "^1.2.36",
+		"@playwright/test": "^1.52.0",
+		"@sveltejs/adapter-node": "^5.2.12",
+		"@sveltejs/kit": "^2.21.0",
+		"@sveltejs/vite-plugin-svelte": "^5.0.3",
+		"@types/node": "^22.15.0",
+		"svelte": "^5.30.0",
+		"svelte-check": "^4.1.6",
+		"typescript": "^5.8.3",
+		"unplugin-icons": "^24.0.0",
+		"vite": "^6.3.5",
+		"vitest": "^3.1.3"
+	}
+}

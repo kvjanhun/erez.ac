@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+.svelte-kit
+build
+.git
+.env
+.env.*
+data/
+static/uploads/*
+!static/uploads/.gitkeep
+docs
+tests
+playwright-report
+test-results

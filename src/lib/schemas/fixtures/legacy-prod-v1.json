@@ -1,0 +1,71 @@
+{
+	"profile": {
+		"name": "Konsta Janhunen",
+		"domain": "erez.ac",
+		"email": "hello@erez.ac",
+		"githubUrl": "https://github.com/erezac",
+		"linkedinUrl": "https://www.linkedin.com/in/konsta-janhunen",
+		"role": {
+			"en": "Full-stack & integration developer",
+			"fi": "Full-stack- & integraatiokehittäjä"
+		},
+		"statement": {
+			"en": "I build web applications, integrations, and independent software.",
+			"fi": "Rakennan verkkosovelluksia, integraatioita ja itsenäisiä ohjelmistoja."
+		},
+		"introParagraphs": {
+			"en": ["Pragmatic systems with small codebases and clean contracts."],
+			"fi": ["Selkeitä järjestelmiä pienillä koodipohjilla."]
+		},
+		"highlights": [
+			{
+				"id": "fullstack",
+				"icon": "layout",
+				"title": { "en": "Full-stack Web", "fi": "Full-stack Web" },
+				"description": {
+					"en": "Fast SSR and clean tooling.",
+					"fi": "Nopea SSR ja selkeät työkalut."
+				}
+			}
+		],
+		"updatedAt": "2026-01-15T10:00:00.000Z"
+	},
+	"projects": [
+		{
+			"id": "sanakenno",
+			"title": "Sanakenno",
+			"url": "https://sanakenno.fi",
+			"summary": {
+				"en": "Daily Finnish word puzzle.",
+				"fi": "Päivittäinen suomenkielinen sanapeli."
+			},
+			"updatedAt": "2026-01-15T10:00:00.000Z"
+		}
+	],
+	"gallery": [
+		{
+			"id": "photo-001",
+			"url": "https://storage.googleapis.com/erez-ac-media/gallery/sample.webp",
+			"title": { "en": "Workspace", "fi": "Työpiste" },
+			"caption": { "en": "Minimal desk setup.", "fi": "Pelkistetty työpiste." },
+			"updatedAt": "2026-01-15T10:00:00.000Z"
+		}
+	],
+	"stack": [
+		{
+			"id": "interface",
+			"category": { "en": "Interface", "fi": "Käyttöliittymä" },
+			"entries": [
+				{
+					"name": "SvelteKit",
+					"tag": "TypeScript",
+					"note": {
+						"en": "Fast SSR pages.",
+						"fi": "Nopeat SSR-sivut."
+					}
+				}
+			],
+			"updatedAt": "2026-01-15T10:00:00.000Z"
+		}
+	]
+}
