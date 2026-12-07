@@ -5,6 +5,7 @@ import type { Snippet } from 'svelte';
 import ArrowUpRightIcon from '~icons/hugeicons/arrow-up-right-01';
 import LayoutGridIcon from '~icons/hugeicons/dashboard-square-01';
 import ImageIcon from '~icons/hugeicons/image-02';
+import InboxIcon from '~icons/hugeicons/inbox';
 import LayersIcon from '~icons/hugeicons/layers-01';
 import LogOutIcon from '~icons/hugeicons/logout-03';
 import UserIcon from '~icons/hugeicons/user';
@@ -12,12 +13,18 @@ import type { LayoutData } from './$types';
 
 const { data, children }: { data: LayoutData; children: Snippet } = $props();
 
-const navItems = [
-	{ href: '/admin', label: 'Profile & Intro', icon: UserIcon },
-	{ href: '/admin/projects', label: 'Projects & Images', icon: LayoutGridIcon },
-	{ href: '/admin/gallery', label: 'Gallery', icon: ImageIcon },
-	{ href: '/admin/stack', label: 'Tech Stack', icon: LayersIcon }
-];
+const navItems = $derived([
+	{ href: '/admin', label: 'Profile & Intro', icon: UserIcon, badge: 0 },
+	{ href: '/admin/projects', label: 'Projects & Images', icon: LayoutGridIcon, badge: 0 },
+	{ href: '/admin/gallery', label: 'Gallery', icon: ImageIcon, badge: 0 },
+	{ href: '/admin/stack', label: 'Tech Stack', icon: LayersIcon, badge: 0 },
+	{
+		href: '/admin/messages',
+		label: 'Messages',
+		icon: InboxIcon,
+		badge: data.unreadMessageCount
+	}
+]);
 </script>
 
 <svelte:head>
@@ -44,6 +51,9 @@ const navItems = [
 					>
 						<Icon width={15} height={15} aria-hidden="true" />
 						<span>{item.label}</span>
+						{#if item.badge > 0}
+							<span class="nav-badge" aria-label={`${item.badge} unread`}>{item.badge}</span>
+						{/if}
 					</a>
 				{/each}
 			</nav>
@@ -135,6 +145,20 @@ const navItems = [
 		background: var(--slab-active);
 		border-color: var(--accent);
 		color: var(--slab-ink);
+	}
+
+	.nav-badge {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-inline-size: 1.25rem;
+		padding-inline: 0.35rem;
+		border-radius: 999px;
+		background: var(--accent-on-surface);
+		color: var(--accent-on-surface-ink);
+		font-size: 0.66rem;
+		font-weight: 600;
+		line-height: 1.35;
 	}
 
 	.admin-main {

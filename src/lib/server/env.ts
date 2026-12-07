@@ -17,9 +17,8 @@ export interface AppConfig {
 	googleClientSecret: string | undefined;
 	sessionSecret: string;
 	devAuthBypass: boolean;
-	resendApiKey: string | undefined;
-	contactFromEmail: string;
-	contactToEmail: string;
+	telegramBotToken: string | undefined;
+	telegramChatId: string | undefined;
 	indexNowKey: string | undefined;
 }
 
@@ -57,9 +56,8 @@ export function getConfig(): AppConfig {
 		sessionSecret,
 		// Strictly disabled in production regardless of env var
 		devAuthBypass: !isProd && privateEnv.DEV_AUTH_BYPASS === 'true',
-		resendApiKey: privateEnv.RESEND_API_KEY || undefined,
-		contactFromEmail: privateEnv.CONTACT_FROM_EMAIL || 'noreply@erez.ac',
-		contactToEmail: privateEnv.CONTACT_TO_EMAIL || 'hello@erez.ac',
+		telegramBotToken: privateEnv.TELEGRAM_BOT_TOKEN?.trim() || undefined,
+		telegramChatId: privateEnv.TELEGRAM_CHAT_ID?.trim() || undefined,
 		indexNowKey: privateEnv.INDEXNOW_KEY || undefined
 	};
 }

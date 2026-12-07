@@ -78,10 +78,8 @@ jobs:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCS_MEDIA_BUCKET: ${{ vars.GCS_MEDIA_BUCKET }}
           GCS_MEDIA_PUBLIC_BASE_URL: ${{ vars.GCS_MEDIA_PUBLIC_BASE_URL }}
-          CONTACT_FROM_EMAIL: ${{ vars.CONTACT_FROM_EMAIL }}
-          CONTACT_TO_EMAIL: ${{ vars.CONTACT_TO_EMAIL }}
           GOOGLE_OAUTH_ENABLED: ${{ vars.GOOGLE_OAUTH_ENABLED }}
-          RESEND_SECRET_NAME: ${{ vars.RESEND_SECRET_NAME }}
+          TELEGRAM_ENABLED: ${{ vars.TELEGRAM_ENABLED }}
           INDEXNOW_SECRET_NAME: ${{ vars.INDEXNOW_SECRET_NAME }}
           GCP_RUNTIME_SERVICE_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
         run: |
@@ -101,19 +99,13 @@ jobs:
           if [ -n "$GCS_MEDIA_PUBLIC_BASE_URL" ]; then
             ENV_VARS="${ENV_VARS},GCS_MEDIA_PUBLIC_BASE_URL=${GCS_MEDIA_PUBLIC_BASE_URL%/}"
           fi
-          if [ -n "$CONTACT_FROM_EMAIL" ]; then
-            ENV_VARS="${ENV_VARS},CONTACT_FROM_EMAIL=${CONTACT_FROM_EMAIL}"
-          fi
-          if [ -n "$CONTACT_TO_EMAIL" ]; then
-            ENV_VARS="${ENV_VARS},CONTACT_TO_EMAIL=${CONTACT_TO_EMAIL}"
-          fi
 
           SECRETS="SESSION_SECRET=erez-session-secret:latest"
           if [ "$GOOGLE_OAUTH_ENABLED" = "true" ]; then
             SECRETS="${SECRETS},GOOGLE_OAUTH_CLIENT_ID=erez-google-oauth-client-id:latest,GOOGLE_OAUTH_CLIENT_SECRET=erez-google-oauth-client-secret:latest"
           fi
-          if [ -n "$RESEND_SECRET_NAME" ]; then
-            SECRETS="${SECRETS},RESEND_API_KEY=${RESEND_SECRET_NAME}:latest"
+          if [ "$TELEGRAM_ENABLED" = "true" ]; then
+            SECRETS="${SECRETS},TELEGRAM_BOT_TOKEN=erez-telegram-bot-token:latest,TELEGRAM_CHAT_ID=erez-telegram-chat-id:latest"
           fi
           if [ -n "$INDEXNOW_SECRET_NAME" ]; then
             SECRETS="${SECRETS},INDEXNOW_KEY=${INDEXNOW_SECRET_NAME}:latest"

@@ -108,10 +108,34 @@ export const siteContentSchema = z.object({
 });
 export type SiteContent = z.infer<typeof siteContentSchema>;
 
+export const contactTypeSchema = z.enum(['email', 'handle', 'other']);
+export type ContactType = z.infer<typeof contactTypeSchema>;
+
+export const contactMessageSchema = z.object({
+	id: z.string().trim().min(1),
+	name: z.string().max(80).default(''),
+	contact: z.string().trim().min(2).max(120),
+	contactType: contactTypeSchema.default('other'),
+	message: z.string().trim().min(5).max(500),
+	locale: localeSchema.default('en'),
+	read: z.boolean().default(false),
+	createdAt: z.string().datetime()
+});
+export type ContactMessage = z.infer<typeof contactMessageSchema>;
+
 export const contactFormSchema = z.object({
-	name: z.string().trim().min(2, 'Please enter your name').max(100),
-	email: z.string().trim().email('Please enter a valid email address'),
-	message: z.string().trim().min(10, 'Message must be at least 10 characters').max(4000),
-	website: z.string().max(0).optional().default('') // Honeypot anti-spam field
+	name: z.string().trim().max(80, 'Name must be 80 characters or fewer').optional().default(''),
+	contact: z
+		.string()
+		.trim()
+		.min(2, 'Please provide an email, @handle, or other way to reach you')
+		.max(120, 'Contact info must be 120 characters or fewer'),
+	message: z
+		.string()
+		.trim()
+		.min(5, 'Message must be at least 5 characters')
+		.max(500, 'Message must be 500 characters or fewer'),
+	website: z.string().max(0).optional().default(''), // Honeypot anti-spam field
+	altcha: z.string().optional().default('') // Solved headless ALTCHA proof-of-work payload
 });
 export type ContactFormInput = z.infer<typeof contactFormSchema>;

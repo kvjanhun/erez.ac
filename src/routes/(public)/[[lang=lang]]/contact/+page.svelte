@@ -1,5 +1,17 @@
 <script lang="ts">
+import {
+	consumeAltchaPayload,
+	prefetchAltchaChallenge,
+	resetAltchaClientCache
+} from '$lib/client/altcha';
 import { UI_COPY } from '$lib/i18n/ui';
+import {
+	CONTACT_MAX_LENGTH,
+	CONTACT_MIN_LENGTH,
+	MESSAGE_MAX_LENGTH,
+	MESSAGE_MIN_LENGTH,
+	NAME_MAX_LENGTH
+} from '$lib/messaging/contact';
 import { superForm } from 'sveltekit-superforms';
 import MailIcon from '~icons/hugeicons/mail-01';
 import SendIcon from '~icons/hugeicons/sent';
@@ -11,8 +23,35 @@ const copy = $derived(UI_COPY[data.locale]);
 const pageTitle = $derived(`${copy.seo.contactPrefix} — ${data.content.profile.name}`);
 const publicEmail = $derived(data.content.profile.email[data.locale]);
 
+let verifying = $state(false);
+let clientError = $state('');
+
 // svelte-ignore state_referenced_locally
-const { form, errors, message, submitting, enhance } = superForm(data.form);
+const { form, errors, message, submitting, enhance } = superForm(data.form, {
+	onSubmit: async ({ formData, cancel }) => {
+		clientError = '';
+		verifying = true;
+		try {
+			const payload = await consumeAltchaPayload();
+			formData.set('altcha', payload);
+		} catch {
+			resetAltchaClientCache();
+			clientError = copy.contact.verifyFailed;
+			cancel();
+		} finally {
+			verifying = false;
+		}
+	}
+});
+
+const messageLength = $derived($form.message.length);
+const nearLimit = $derived(messageLength >= MESSAGE_MAX_LENGTH - 50);
+const isBusy = $derived(verifying || $submitting);
+const alertError = $derived(clientError || $message?.error || '');
+
+function handleFieldInteraction() {
+	prefetchAltchaChallenge();
+}
 </script>
 
 <svelte:head>
@@ -37,9 +76,9 @@ const { form, errors, message, submitting, enhance } = superForm(data.form);
 			</div>
 		{/if}
 
-		{#if $message?.error}
+		{#if alertError}
 			<div class="feedback err" role="alert">
-				<span>{$message.error}</span>
+				<span>{alertError}</span>
 			</div>
 		{/if}
 
@@ -48,6 +87,7 @@ const { form, errors, message, submitting, enhance } = superForm(data.form);
 			class="msg-form"
 			aria-labelledby="contact-heading"
 			data-form-type="other"
+			onfocusin={handleFieldInteraction}
 			use:enhance
 		>
 			<!-- Honeypot anti-spam trap -->
@@ -73,12 +113,13 @@ const { form, errors, message, submitting, enhance } = superForm(data.form);
 						id="contact-sender-name"
 						name="name"
 						type="text"
+						maxlength={NAME_MAX_LENGTH}
 						autocomplete="section-contact name"
+						enterkeyhint="next"
 						data-1p-ignore
 						data-lpignore="true"
 						data-bwignore
-						required
-						aria-invalid={$errors.name ? 'true' : undefined}
+						aria-invalid={$errors.name ? 'true' : 'false'}
 						aria-describedby={$errors.name ? 'name-err' : undefined}
 						bind:value={$form.name}
 					/>
@@ -88,38 +129,55 @@ const { form, errors, message, submitting, enhance } = superForm(data.form);
 				</div>
 
 				<div class="field">
-					<label for="contact-reply-email">{copy.contact.emailLabel}</label>
+					<label for="contact-reply-channel">
+						{copy.contact.contactLabel} <span class="req-mark" aria-hidden="true">*</span>
+					</label>
+					<span class="field-hint" id="contact-hint">{copy.contact.contactHint}</span>
 					<input
-						id="contact-reply-email"
-						name="email"
-						type="email"
+						id="contact-reply-channel"
+						name="contact"
+						type="text"
+						minlength={CONTACT_MIN_LENGTH}
+						maxlength={CONTACT_MAX_LENGTH}
 						autocomplete="section-contact email"
 						autocorrect="off"
 						autocapitalize="none"
 						spellcheck="false"
+						enterkeyhint="next"
 						data-1p-ignore
 						data-lpignore="true"
 						data-bwignore
 						required
-						aria-invalid={$errors.email ? 'true' : undefined}
-						aria-describedby={$errors.email ? 'email-err' : undefined}
-						bind:value={$form.email}
+						aria-invalid={$errors.contact ? 'true' : 'false'}
+						aria-describedby={$errors.contact ? 'contact-hint contact-err' : 'contact-hint'}
+						bind:value={$form.contact}
 					/>
-					{#if $errors.email}
-						<span id="email-err" class="field-err">{$errors.email[0]}</span>
+					{#if $errors.contact}
+						<span id="contact-err" class="field-err">{$errors.contact[0]}</span>
 					{/if}
 				</div>
 			</div>
 
 			<div class="field">
-				<label for="contact-message-body">{copy.contact.messageLabel}</label>
+				<div class="label-row">
+					<label for="contact-message-body">
+						{copy.contact.messageLabel} <span class="req-mark" aria-hidden="true">*</span>
+					</label>
+					<span class="char-counter" class:near-limit={nearLimit} id="msg-counter">
+						{messageLength} / {MESSAGE_MAX_LENGTH}
+					</span>
+				</div>
 				<span class="field-hint" id="msg-hint">{copy.contact.messageHint}</span>
 				<textarea
 					id="contact-message-body"
 					name="message"
 					rows="5"
-					aria-invalid={$errors.message ? 'true' : undefined}
-					aria-describedby={$errors.message ? 'msg-hint msg-err' : 'msg-hint'}
+					minlength={MESSAGE_MIN_LENGTH}
+					maxlength={MESSAGE_MAX_LENGTH}
+					aria-invalid={$errors.message ? 'true' : 'false'}
+					aria-describedby={$errors.message
+						? 'msg-hint msg-counter msg-err'
+						: 'msg-hint msg-counter'}
 					data-1p-ignore
 					data-lpignore="true"
 					data-bwignore
@@ -133,9 +191,17 @@ const { form, errors, message, submitting, enhance } = superForm(data.form);
 
 			<div class="form-foot">
 				<span class="direct-note">{publicEmail}</span>
-				<button type="submit" class="btn-solid" disabled={$submitting}>
+				<button type="submit" class="btn-solid" disabled={isBusy}>
 					<SendIcon width={15} height={15} aria-hidden="true" />
-					<span>{$submitting ? copy.contact.sending : copy.contact.submit}</span>
+					<span>
+						{#if verifying}
+							{copy.contact.verifying}
+						{:else if $submitting}
+							{copy.contact.sending}
+						{:else}
+							{copy.contact.submit}
+						{/if}
+					</span>
 				</button>
 			</div>
 		</form>
@@ -194,18 +260,19 @@ const { form, errors, message, submitting, enhance } = superForm(data.form);
 	.form-row {
 		display: grid;
 		grid-template-columns: 1fr;
-		gap: 1rem;
-	}
-
-	@media (min-width: 38rem) {
-		.form-row {
-			grid-template-columns: 1fr 1fr;
-		}
+		gap: 1.1rem;
 	}
 
 	.field {
 		display: grid;
 		gap: 0.35rem;
+	}
+
+	.label-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: 0.75rem;
 	}
 
 	.field label {
@@ -214,6 +281,22 @@ const { form, errors, message, submitting, enhance } = superForm(data.form);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		color: var(--ink-muted);
+	}
+
+	.req-mark {
+		color: var(--accent-on-surface);
+	}
+
+	.char-counter {
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		color: var(--ink-muted);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.char-counter.near-limit {
+		color: var(--accent-on-surface);
+		font-weight: 600;
 	}
 
 	.field-hint {
@@ -234,7 +317,12 @@ const { form, errors, message, submitting, enhance } = superForm(data.form);
 		background: var(--bg);
 		border: 1px solid var(--border-strong);
 		border-radius: 8px;
-		font-size: 0.95rem;
+		font-size: max(1rem, 0.95rem);
+		min-block-size: 44px;
+	}
+
+	.field textarea {
+		resize: vertical;
 	}
 
 	.field :is(input, textarea):user-invalid,

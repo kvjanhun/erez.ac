@@ -11,8 +11,8 @@ pnpm dev
 ```
 
 - Public site (EN / FI): `http://localhost:5180` and `http://localhost:5180/fi`
-- Admin Studio: `http://localhost:5180/admin` (uses `DEV_AUTH_BYPASS=true` locally when set in `.env`; strictly disabled in production)
-- Dynamic SEO endpoints: `/sitemap.xml`, `/robots.txt`, `/health`
+- Admin Studio & Messages Inbox: `http://localhost:5180/admin` and `http://localhost:5180/admin/messages` (uses `DEV_AUTH_BYPASS=true` locally when set in `.env`; strictly disabled in production)
+- Dynamic SEO & verification endpoints: `/sitemap.xml`, `/robots.txt`, `/health`, `/api/altcha`
 
 ### Optional: Local Firestore Emulator
 
@@ -43,9 +43,7 @@ Pushing to `main` triggers `.github/workflows/deploy.yml`, which re-runs all ver
 - `NOINDEX_SITE` (set to `true` while live on `*.run.app` before attaching `erez.ac` so search engines do not index the temporary Cloud Run URL; unset once `erez.ac` is attached)
 - `GCP_RUNTIME_SERVICE_ACCOUNT` (recommended: least-privilege Cloud Run runtime service account with Firestore User, Storage Object Admin on `GCS_MEDIA_BUCKET`, and Secret Manager Secret Accessor)
 - `GOOGLE_OAUTH_ENABLED` (set to `true` once `erez-google-oauth-client-id` and `erez-google-oauth-client-secret` exist in Secret Manager)
-- `RESEND_SECRET_NAME` (set to `erez-resend-api-key` once that secret exists in Secret Manager)
-- `CONTACT_FROM_EMAIL` (optional sender address for Resend; defaults to `noreply@erez.ac`)
-- `CONTACT_TO_EMAIL` (optional fallback recipient if profile email is unset; defaults to `hello@erez.ac`)
+- `TELEGRAM_ENABLED` (set to `true` once `erez-telegram-bot-token` and `erez-telegram-chat-id` exist in Secret Manager for instant contact message alerts)
 - `INDEXNOW_SECRET_NAME` (set to `erez-indexnow-key` once that secret exists in Secret Manager)
 - `GCS_MEDIA_PUBLIC_BASE_URL` (optional custom CDN origin for uploaded media)
 - `XFF_DEPTH` (defaults to `1` for Cloud Run directly; set to `2` if fronted by an extra reverse proxy like Cloudflare)
@@ -58,5 +56,6 @@ Pushing to `main` triggers `.github/workflows/deploy.yml`, which re-runs all ver
 - `erez-session-secret` (**required** — 32+ random bytes, e.g. `openssl rand -hex 32`)
 - `erez-google-oauth-client-id` (optional; mounted when `GOOGLE_OAUTH_ENABLED=true`)
 - `erez-google-oauth-client-secret` (optional; mounted when `GOOGLE_OAUTH_ENABLED=true`)
-- `erez-resend-api-key` (optional; mounted when `RESEND_SECRET_NAME` is configured)
+- `erez-telegram-bot-token` (optional; mounted when `TELEGRAM_ENABLED=true`)
+- `erez-telegram-chat-id` (optional; mounted when `TELEGRAM_ENABLED=true`)
 - `erez-indexnow-key` (optional; mounted when `INDEXNOW_SECRET_NAME` is configured)

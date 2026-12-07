@@ -1,4 +1,11 @@
-import type { GalleryItem, Profile, Project, SiteContent, StackGroup } from '$lib/schemas/content';
+import type {
+	ContactMessage,
+	GalleryItem,
+	Profile,
+	Project,
+	SiteContent,
+	StackGroup
+} from '$lib/schemas/content';
 import { getConfig } from '$lib/server/env';
 import { FirestoreContentStore } from './firestore-store';
 import { LocalJsonContentStore } from './local-store';
@@ -12,6 +19,10 @@ export interface ContentStore {
 	deleteGalleryItem(id: string): Promise<void>;
 	saveStackGroup(group: StackGroup): Promise<void>;
 	deleteStackGroup(id: string): Promise<void>;
+	getMessages(): Promise<ContactMessage[]>;
+	saveMessage(message: ContactMessage): Promise<void>;
+	setMessageRead(id: string, read: boolean): Promise<boolean>;
+	deleteMessage(id: string): Promise<void>;
 }
 
 const CACHE_TTL_MS = 60_000;

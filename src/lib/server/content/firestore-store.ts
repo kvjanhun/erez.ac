@@ -1,9 +1,11 @@
 import {
+	type ContactMessage,
 	type GalleryItem,
 	type Profile,
 	type Project,
 	type SiteContent,
 	type StackGroup,
+	contactMessageSchema,
 	galleryItemSchema,
 	profileSchema,
 	projectSchema,
@@ -19,6 +21,7 @@ import type { ContentStore } from './repository';
  * - projects/{slug}
  * - gallery/{id}
  * - stack/{id}
+ * - messages/{id} (admin-only inbox; never included in public SiteContent)
  */
 export class FirestoreContentStore implements ContentStore {
 	private readonly db: Firestore;
@@ -138,5 +141,38 @@ export class FirestoreContentStore implements ContentStore {
 
 	async deleteStackGroup(id: string): Promise<void> {
 		await this.db.collection('stack').doc(id).delete();
+	}
+
+	async getMessages(): Promise<ContactMessage[]> {
+		const snap = await this.db.collection('messages').orderBy('createdAt', 'desc').get();
+		const messages: ContactMessage[] = [];
+		for (const doc of snap.docs) {
+			const parsed = contactMessageSchema.safeParse({ ...doc.data(), id: doc.id });
+			if (parsed.success) {
+				messages.push(parsed.data);
+			} else {
+				console.error(`[firestore] skipping invalid messages/${doc.id}:`, parsed.error.issues);
+			}
+		}
+		return messages;
+	}
+
+	async saveMessage(message: ContactMessage): Promise<void> {
+		const validated = contactMessageSchema.parse(message);
+		await this.db.collection('messages').doc(validated.id).set(validated);
+	}
+
+	async setMessageRead(id: string, read: boolean): Promise<boolean> {
+		const ref = this.db.collection('messages').doc(id);
+		const snap = await ref.get();
+		if (!snap.exists) return false;
+		const parsed = contactMessageSchema.safeParse({ ...snap.data(), id: snap.id });
+		if (!parsed.success) return false;
+		await ref.set({ ...parsed.data, read });
+		return true;
+	}
+
+	async deleteMessage(id: string): Promise<void> {
+		await this.db.collection('messages').doc(id).delete();
 	}
 }

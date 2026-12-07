@@ -2,6 +2,7 @@ import { createDefaultContent } from '$lib/server/content/defaults';
 import { describe, expect, it } from 'vitest';
 import {
 	contactFormSchema,
+	contactMessageSchema,
 	localizedEmailSchema,
 	projectSchema,
 	siteContentSchema
@@ -48,11 +49,10 @@ describe('content & contact Zod schemas', () => {
 		expect(res.success).toBe(false);
 	});
 
-	it('validates contact input and rejects invalid emails or short messages', () => {
+	it('validates contact input with optional name, unverified contact, and 500-char message cap', () => {
 		expect(
 			contactFormSchema.safeParse({
-				name: 'Ada',
-				email: 'ada@example.com',
+				contact: '@ada_dev',
 				message: 'Hello Konsta, great portfolio!'
 			}).success
 		).toBe(true);
@@ -60,9 +60,47 @@ describe('content & contact Zod schemas', () => {
 		expect(
 			contactFormSchema.safeParse({
 				name: 'Ada',
-				email: 'not-an-email',
-				message: 'short'
+				contact: '+358 40 123 4567',
+				message: 'a'.repeat(500)
+			}).success
+		).toBe(true);
+
+		// Rejects missing contact, short message, and messages exceeding 500 chars
+		expect(
+			contactFormSchema.safeParse({
+				name: 'Ada',
+				contact: '',
+				message: 'Valid length message'
 			}).success
 		).toBe(false);
+
+		expect(
+			contactFormSchema.safeParse({
+				contact: 'ada@example.com',
+				message: 'hi'
+			}).success
+		).toBe(false);
+
+		expect(
+			contactFormSchema.safeParse({
+				contact: 'ada@example.com',
+				message: 'a'.repeat(501)
+			}).success
+		).toBe(false);
+
+		expect(
+			contactMessageSchema.parse({
+				id: 'msg-1',
+				contact: '@ada',
+				contactType: 'handle',
+				message: 'Hello there!',
+				createdAt: '2026-12-07T10:00:00.000Z'
+			})
+		).toMatchObject({
+			name: '',
+			contactType: 'handle',
+			locale: 'en',
+			read: false
+		});
 	});
 });

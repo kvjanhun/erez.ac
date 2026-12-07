@@ -39,15 +39,17 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	const metaAfter = await page.locator('meta[name="color-scheme"]').getAttribute('content');
 	expect(metaAfter).not.toBe(metaBefore);
 
-	// Contact form submits cleanly via server action and blocks password-manager login prompts
+	// Contact form submits cleanly via headless ALTCHA + server action and blocks password-manager login prompts
 	await page.getByRole('link', { name: /Viesti/i }).click();
 	await expect(page).toHaveURL(/\/fi\/contact$/);
 	await expect(page.getByText('hello@erez.ac').first()).toBeVisible();
-	await expect(page.getByLabel('Sähköpostisi')).toHaveAttribute('data-1p-ignore', '');
-	await page.getByLabel('Nimesi').fill('Test Sender');
-	await page.getByLabel('Sähköpostisi').fill('sender@example.com');
-	await page.getByLabel('Viesti').fill('Hello from Playwright end-to-end verification!');
-	await page.getByRole('button', { name: /Lähetä sähköposti/i }).click();
+	await expect(page.getByLabel(/Yhteystietosi/)).toHaveAttribute('data-1p-ignore', '');
+	await expect(page.locator('#msg-counter')).toHaveText('0 / 500');
+	// Name is optional; contact accepts @handle without strict email validation
+	await page.getByLabel(/Yhteystietosi/).fill('@playwright_sender');
+	await page.getByLabel(/Viesti/).fill('Hello from Playwright end-to-end verification!');
+	await expect(page.locator('#msg-counter')).toHaveText('46 / 500');
+	await page.getByRole('button', { name: /Lähetä viesti/i }).click();
 	await expect(page.getByRole('status')).toContainText(/Viesti lähetetty/i);
 
 	expect(errors).toEqual([]);

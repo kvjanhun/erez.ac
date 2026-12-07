@@ -34,7 +34,7 @@ export const UI_COPY = {
 			overview: { title: 'Overview', hint: 'Intro & approach' },
 			projects: { title: 'Projects & Images', hint: 'Selected work & gallery' },
 			stack: { title: 'Tech Stack', hint: 'Tools & architecture notes' },
-			contact: { title: 'Message', hint: 'Send email directly' }
+			contact: { title: 'Message', hint: 'Send a direct message' }
 		},
 		overview: {
 			kicker: '01 / Overview',
@@ -56,14 +56,20 @@ export const UI_COPY = {
 		contact: {
 			kicker: '04 / Direct Message',
 			heading: 'Reach me directly',
-			nameLabel: 'Your name',
-			emailLabel: 'Your email',
+			nameLabel: 'Your name (optional)',
+			contactLabel: 'How to reach you',
+			contactHint: 'Email, @handle, or any preferred channel.',
 			messageLabel: 'Message',
-			messageHint: 'Delivered directly via server action—no third-party form trackers.',
-			submit: 'Send Email',
+			messageHint: 'Up to 500 characters. Saved directly without third-party trackers.',
+			submit: 'Send Message',
+			verifying: 'Verifying…',
 			sending: 'Sending…',
 			success: 'Message sent—thank you for reaching out.',
-			routeNotePrefix: 'Direct email relay to'
+			routeNotePrefix: 'Or email directly:',
+			verifyFailed: 'Verification failed—please try submitting again.',
+			rateLimited:
+				'Too many messages sent recently (limit: 2 per 3 minutes). Please try again shortly.',
+			saveFailed: 'Could not save your message right now. Please try emailing directly.'
 		},
 		seo: {
 			projectsPrefix: 'Projects & Visuals',
@@ -89,7 +95,7 @@ export const UI_COPY = {
 			overview: { title: 'Yleiskatsaus', hint: 'Esittely & työtapa' },
 			projects: { title: 'Projektit & kuvat', hint: 'Valikoidut työt & galleria' },
 			stack: { title: 'Teknologiat', hint: 'Työkalut & perustelut' },
-			contact: { title: 'Viesti', hint: 'Lähetä sähköposti suoraan' }
+			contact: { title: 'Viesti', hint: 'Lähetä suora viesti' }
 		},
 		overview: {
 			kicker: '01 / Yleiskatsaus',
@@ -111,15 +117,21 @@ export const UI_COPY = {
 		contact: {
 			kicker: '04 / Suora viesti',
 			heading: 'Ota yhteyttä suoraan',
-			nameLabel: 'Nimesi',
-			emailLabel: 'Sähköpostisi',
+			nameLabel: 'Nimesi (valinnainen)',
+			contactLabel: 'Yhteystietosi',
+			contactHint: 'Sähköposti, @nimimerkki tai muu haluamasi yhteystapa.',
 			messageLabel: 'Viesti',
 			messageHint:
-				'Lähetetään suoraan palvelimen kautta ilman kolmannen osapuolen lomakeseurantaa.',
-			submit: 'Lähetä sähköposti',
+				'Enintään 500 merkkiä. Tallennetaan suoraan ilman kolmannen osapuolen seurantaa.',
+			submit: 'Lähetä viesti',
+			verifying: 'Varmistetaan…',
 			sending: 'Lähetetään…',
 			success: 'Viesti lähetetty — kiitos yhteydenotosta.',
-			routeNotePrefix: 'Suora sähköpostivälitys osoitteeseen'
+			routeNotePrefix: 'Tai lähetä sähköpostia:',
+			verifyFailed: 'Varmistus epäonnistui — yritä lähettää uudelleen.',
+			rateLimited:
+				'Liian monta viestiä lyhyessä ajassa (raja: 2 viestiä / 3 min). Yritä hetken kuluttua uudelleen.',
+			saveFailed: 'Viestin tallennus epäonnistui juuri nyt. Voit lähettää sähköpostia suoraan.'
 		},
 		seo: {
 			projectsPrefix: 'Projektit & kuvat',

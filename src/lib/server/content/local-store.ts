@@ -1,15 +1,23 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
+	type ContactMessage,
 	type GalleryItem,
 	type Profile,
 	type Project,
 	type SiteContent,
 	type StackGroup,
+	contactMessageSchema,
 	siteContentSchema
 } from '$lib/schemas/content';
+import { z } from 'zod';
 import { createDefaultContent } from './defaults';
 import type { ContentStore } from './repository';
+
+const localStoreFileSchema = siteContentSchema.extend({
+	messages: z.array(contactMessageSchema).default([])
+});
+type LocalStoreFile = z.infer<typeof localStoreFileSchema>;
 
 export class LocalJsonContentStore implements ContentStore {
 	private readonly filePath: string;
@@ -18,23 +26,23 @@ export class LocalJsonContentStore implements ContentStore {
 		this.filePath = filePath;
 	}
 
-	private async readAll(): Promise<SiteContent> {
+	private async readAll(): Promise<LocalStoreFile> {
 		let raw: string;
 		try {
 			raw = await readFile(this.filePath, 'utf8');
 		} catch (err) {
 			if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
-				const seeded = createDefaultContent();
+				const seeded: LocalStoreFile = { ...createDefaultContent(), messages: [] };
 				await this.writeAll(seeded);
 				return seeded;
 			}
 			throw err;
 		}
-		return siteContentSchema.parse(JSON.parse(raw));
+		return localStoreFileSchema.parse(JSON.parse(raw));
 	}
 
-	private async writeAll(content: SiteContent): Promise<void> {
-		const validated = siteContentSchema.parse(content);
+	private async writeAll(content: LocalStoreFile): Promise<void> {
+		const validated = localStoreFileSchema.parse(content);
 		await mkdir(dirname(this.filePath), { recursive: true });
 		await writeFile(this.filePath, `${JSON.stringify(validated, null, 2)}\n`, 'utf8');
 	}
@@ -103,6 +111,40 @@ export class LocalJsonContentStore implements ContentStore {
 	async deleteStackGroup(id: string): Promise<void> {
 		const data = await this.readAll();
 		data.stack = data.stack.filter((s) => s.id !== id);
+		await this.writeAll(data);
+	}
+
+	async getMessages(): Promise<ContactMessage[]> {
+		const data = await this.readAll();
+		return [...data.messages].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	}
+
+	async saveMessage(message: ContactMessage): Promise<void> {
+		const validated = contactMessageSchema.parse(message);
+		const data = await this.readAll();
+		const idx = data.messages.findIndex((m) => m.id === validated.id);
+		if (idx >= 0) {
+			data.messages[idx] = validated;
+		} else {
+			data.messages.push(validated);
+		}
+		await this.writeAll(data);
+	}
+
+	async setMessageRead(id: string, read: boolean): Promise<boolean> {
+		const data = await this.readAll();
+		const idx = data.messages.findIndex((m) => m.id === id);
+		if (idx < 0) return false;
+		const existing = data.messages[idx];
+		if (!existing) return false;
+		data.messages[idx] = { ...existing, read };
+		await this.writeAll(data);
+		return true;
+	}
+
+	async deleteMessage(id: string): Promise<void> {
+		const data = await this.readAll();
+		data.messages = data.messages.filter((m) => m.id !== id);
 		await this.writeAll(data);
 	}
 }

@@ -49,7 +49,13 @@ test('admin login and CMS pages pass WCAG A/AA and have zero horizontal overflow
 	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
 	await expect(page).toHaveURL(/\/admin$/);
 
-	for (const route of ['/admin', '/admin/projects', '/admin/gallery', '/admin/stack']) {
+	for (const route of [
+		'/admin',
+		'/admin/projects',
+		'/admin/gallery',
+		'/admin/stack',
+		'/admin/messages'
+	]) {
 		await page.goto(route);
 		await assertAccessibleAndNoOverflow(page, route);
 	}

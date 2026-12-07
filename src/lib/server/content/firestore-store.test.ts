@@ -55,8 +55,14 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 					return {
 						async get() {
 							const entries = [...getCol(colName).entries()].sort(([, a], [, b]) => {
-								const av = Number(a[field] ?? 0);
-								const bv = Number(b[field] ?? 0);
+								const rawA = a[field];
+								const rawB = b[field];
+								if (typeof rawA === 'string' || typeof rawB === 'string') {
+									const cmp = String(rawA ?? '').localeCompare(String(rawB ?? ''));
+									return direction === 'asc' ? cmp : -cmp;
+								}
+								const av = Number(rawA ?? 0);
+								const bv = Number(rawB ?? 0);
 								return direction === 'asc' ? av - bv : bv - av;
 							});
 							return {
@@ -169,6 +175,54 @@ describe('FirestoreContentStore contract', () => {
 		expect(content.projects.map((p) => p.id)).toEqual(['valid']);
 		expect(content.stack.map((s) => s.id)).toEqual(['interface']);
 		expect(errSpy).toHaveBeenCalledTimes(3);
+		errSpy.mockRestore();
+	});
+
+	it('stores contact messages in messages/{id} sorted newest-first, skips corrupt docs, and keeps them out of public SiteContent', async () => {
+		const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { db, store } = createFakeFirestore({
+			messages: {
+				'corrupt-msg': { broken: true }
+			}
+		});
+		const contentStore = new FirestoreContentStore(db);
+
+		await contentStore.saveMessage({
+			id: 'msg-older',
+			name: 'Ada',
+			contact: 'ada@example.com',
+			contactType: 'email',
+			message: 'First hello message',
+			locale: 'en',
+			read: false,
+			createdAt: '2026-12-07T09:00:00.000Z'
+		});
+		await contentStore.saveMessage({
+			id: 'msg-newer',
+			name: '',
+			contact: '@konsta',
+			contactType: 'handle',
+			message: 'Second newer message',
+			locale: 'fi',
+			read: false,
+			createdAt: '2026-12-07T11:00:00.000Z'
+		});
+
+		const loaded = await contentStore.getMessages();
+		expect(loaded.map((m) => m.id)).toEqual(['msg-newer', 'msg-older']);
+		expect(errSpy).toHaveBeenCalledTimes(1);
+
+		expect(await contentStore.setMessageRead('msg-newer', true)).toBe(true);
+		expect(await contentStore.setMessageRead('missing-id', true)).toBe(false);
+		const afterRead = await contentStore.getMessages();
+		expect(afterRead.find((m) => m.id === 'msg-newer')?.read).toBe(true);
+
+		await contentStore.deleteMessage('msg-older');
+		expect(store.get('messages')?.has('msg-older')).toBe(false);
+
+		// Public site content must never expose contact messages
+		const publicContent = await contentStore.getSiteContent();
+		expect('messages' in publicContent).toBe(false);
 		errSpy.mockRestore();
 	});
 });
