@@ -24,6 +24,16 @@ const errorText = $derived(
 <section class="stack">
 	<h1 class="stage-h2">Architecture Layers &amp; Entries</h1>
 
+	{#if !data.sections.stack}
+		<div class="banner info" role="note">
+			<span>
+				Tech Stack is currently hidden on the public site (<code>/stack</code> returns 404). Edits
+				here stay private until re-enabled in
+				<a href="/admin#public-sections">Profile &amp; Intro</a>.
+			</span>
+		</div>
+	{/if}
+
 	{#if savedText}
 		<div class="banner ok" role="status" aria-live="polite">
 			<CheckIcon width={16} height={16} aria-hidden="true" />

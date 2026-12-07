@@ -116,7 +116,11 @@ describe('FirestoreContentStore contract', () => {
 		const baseProject = defaults.projects[0];
 		if (!baseProject) throw new Error('Expected default seed project');
 
-		await contentStore.saveProfile({ ...defaults.profile, name: 'Updated Name' });
+		await contentStore.saveProfile({
+			...defaults.profile,
+			name: 'Updated Name',
+			sections: { projects: false, stack: false, contact: true }
+		});
 		await contentStore.saveProject({
 			...baseProject,
 			id: 'second',
@@ -141,6 +145,7 @@ describe('FirestoreContentStore contract', () => {
 
 		const loaded = await contentStore.getSiteContent();
 		expect(loaded.profile.name).toBe('Updated Name');
+		expect(loaded.profile.sections).toEqual({ projects: false, stack: false, contact: true });
 		expect(loaded.projects.map((p) => p.id)).toEqual(['first', 'second']);
 		expect(loaded.gallery).toHaveLength(1);
 

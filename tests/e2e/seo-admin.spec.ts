@@ -193,3 +193,151 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	await expect(page.getByRole('status')).toContainText(/Message deleted/i);
 	await expect(page.locator('article.msg-card', { hasText: 'Ada Lovelace' })).toHaveCount(0);
 });
+
+test('CMS section visibility toggles hide links, return 404 on disabled routes/APIs, and update sitemap', async ({
+	page,
+	request
+}) => {
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	// Hide Projects & Images and Tech Stack while keeping Overview and Message visible
+	const projectsSwitch = page.getByRole('switch', { name: /Projects & Images/i });
+	const stackSwitch = page.getByRole('switch', { name: /Tech Stack/i });
+	const contactSwitch = page.getByRole('switch', { name: /Message/i });
+
+	await expect(projectsSwitch).toBeChecked();
+	await expect(stackSwitch).toBeChecked();
+	await expect(contactSwitch).toBeChecked();
+
+	await projectsSwitch.click();
+	await expect(page.getByRole('status')).toContainText(/hidden: Projects & Images/i);
+	await stackSwitch.click();
+	await expect(page.getByRole('status')).toContainText(/hidden: Projects & Images, Tech Stack/i);
+
+	// Admin bar flags hidden sections, while admin sub-pages remain editable with a hidden notice
+	await expect(page.locator('.bar-nav a[href="/admin/projects"]')).toContainText('Hidden');
+	await expect(page.locator('.bar-nav a[href="/admin/gallery"]')).toContainText('Hidden');
+	await expect(page.locator('.bar-nav a[href="/admin/stack"]')).toContainText('Hidden');
+	await expect(page.locator('.bar-nav a[href="/admin/messages"]')).not.toContainText('Hidden');
+
+	// Verify /admin passes WCAG A/AA in light and dark modes with switches in mixed states
+	for (const colorScheme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme });
+		const axe = await new AxeBuilder({ page })
+			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+			.analyze();
+		expect(axe.violations, `Axe violations on /admin (${colorScheme})`).toEqual([]);
+	}
+
+	await page.goto('/admin/projects');
+	await expect(page.getByRole('note')).toContainText(/currently hidden/i);
+	await page.goto('/admin/stack');
+	await expect(page.getByRole('note')).toContainText(/currently hidden/i);
+
+	// Public EN and FI overview pages drop disabled left-pane links, dead CTAs, and hidden data
+	await page.goto('/');
+	const nav = page.locator('.left-anchor nav');
+	await expect(nav.getByRole('link', { name: /Overview/i })).toBeVisible();
+	await expect(nav.getByRole('link', { name: /Message/i })).toBeVisible();
+	await expect(nav.getByRole('link', { name: /Projects/i })).toHaveCount(0);
+	await expect(nav.getByRole('link', { name: /Tech Stack/i })).toHaveCount(0);
+	await expect(page.locator('.quick-jump a[href="/projects"]')).toHaveCount(0);
+	await expect(page.locator('.quick-jump a[href="/contact"]')).toBeVisible();
+
+	const ldJson = await page.locator('script[type="application/ld+json"]').textContent();
+	expect(ldJson).not.toContain('SoftwareApplication');
+	expect(ldJson).not.toContain('Sanakenno');
+
+	const homeData = await (await request.get('/__data.json')).text();
+	expect(homeData).not.toContain('SvelteKit & React');
+	expect(homeData).not.toContain('sanakenno.fi');
+
+	await page.goto('/fi');
+	await expect(nav.getByRole('link', { name: /Yleiskatsaus/i })).toBeVisible();
+	await expect(nav.getByRole('link', { name: /Viesti/i })).toBeVisible();
+	await expect(nav.getByRole('link', { name: /Projektit/i })).toHaveCount(0);
+	await expect(nav.getByRole('link', { name: /Teknologiat/i })).toHaveCount(0);
+
+	// Disabled routes return HTTP 404 across EN, FI, and __data.json while /contact stays 200
+	for (const hiddenPath of [
+		'/projects',
+		'/fi/projects',
+		'/projects/__data.json',
+		'/stack',
+		'/fi/stack',
+		'/stack/__data.json'
+	]) {
+		const resp = await request.get(hiddenPath);
+		expect(resp.status(), `expected 404 on ${hiddenPath}`).toBe(404);
+	}
+	expect((await request.get('/contact')).status()).toBe(200);
+	expect((await request.get('/fi/contact')).status()).toBe(200);
+
+	const partialSitemap = await (await request.get('/sitemap.xml')).text();
+	expect(partialSitemap).toContain('/contact');
+	expect(partialSitemap).not.toContain('/projects');
+	expect(partialSitemap).not.toContain('/stack');
+
+	// Emergency shutoff of /contact directly from /admin/messages inbox
+	await page.goto('/admin/messages');
+	const inboxContactSwitch = page.getByRole('switch', { name: /Public \/contact page/i });
+	await expect(inboxContactSwitch).toBeChecked();
+	await inboxContactSwitch.click();
+	await expect(page.getByRole('status')).toContainText(/Public \/contact page hidden/i);
+
+	// Disabled /contact blocks GET, POST, and /api/altcha with 404 and removes it from sitemap & left pane
+	expect((await request.get('/contact')).status()).toBe(404);
+	expect((await request.get('/fi/contact')).status()).toBe(404);
+	expect((await request.get('/api/altcha')).status()).toBe(404);
+	const disabledPost = await request.post('/contact', {
+		headers: {
+			accept: 'text/html',
+			origin: 'http://127.0.0.1:4173',
+			'sec-fetch-site': 'same-origin'
+		},
+		form: { contact: 'spam@example.com', message: 'Should fail with 404' }
+	});
+	expect(disabledPost.status()).toBe(404);
+
+	const overviewOnlySitemap = await (await request.get('/sitemap.xml')).text();
+	expect(overviewOnlySitemap).not.toContain('/contact');
+	expect(overviewOnlySitemap).not.toContain('/projects');
+	expect(overviewOnlySitemap).not.toContain('/stack');
+
+	// Overview-only layout stays clean and accessible on mobile & desktop
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto('/');
+	await expect(nav.getByRole('link')).toHaveCount(1);
+	await expect(page.locator('.quick-jump')).toHaveCount(0);
+	const mobileAxe = await new AxeBuilder({ page })
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+		.analyze();
+	expect(mobileAxe.violations).toEqual([]);
+	const mobileOverflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(mobileOverflow).toBeLessThanOrEqual(0);
+
+	// Re-enable all sections and confirm full restoration
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/admin/messages');
+	await page.getByRole('switch', { name: /Public \/contact page/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Public \/contact page enabled/i);
+
+	await page.goto('/admin');
+	await page.getByRole('switch', { name: /Projects & Images/i }).click();
+	await expect(page.getByRole('status')).toContainText(/hidden: Tech Stack/i);
+	await page.getByRole('switch', { name: /Tech Stack/i }).click();
+	await expect(page.getByRole('status')).toContainText(/All public sections are visible/i);
+
+	expect((await request.get('/projects')).status()).toBe(200);
+	expect((await request.get('/stack')).status()).toBe(200);
+	expect((await request.get('/contact')).status()).toBe(200);
+	expect((await request.get('/api/altcha')).status()).toBe(200);
+	const restoredSitemap = await (await request.get('/sitemap.xml')).text();
+	expect(restoredSitemap).toContain('/fi/projects');
+	expect(restoredSitemap).toContain('/fi/stack');
+	expect(restoredSitemap).toContain('/fi/contact');
+});

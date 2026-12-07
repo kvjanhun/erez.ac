@@ -1,9 +1,23 @@
+import { getCachedSiteContent } from '$lib/server/content/repository';
 import { createAltchaChallenge } from '$lib/server/messaging/altcha';
 import { consumeAltchaChallengeLimit } from '$lib/server/messaging/rate-limit';
 import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ request, getClientAddress }) => {
+	const { profile } = await getCachedSiteContent();
+	if (!profile.sections.contact) {
+		return json(
+			{ error: 'Not found' },
+			{
+				status: 404,
+				headers: {
+					'cache-control': 'no-store'
+				}
+			}
+		);
+	}
+
 	const fetchSite = request.headers.get('sec-fetch-site');
 	if (fetchSite === 'cross-site') {
 		return json({ error: 'Cross-site requests are not allowed.' }, { status: 403 });

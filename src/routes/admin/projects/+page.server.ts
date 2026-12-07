@@ -35,7 +35,8 @@ export const actions: Actions = {
 		}
 
 		const id = form.data.id.toLowerCase();
-		const existing = (await getFreshSiteContent()).projects.find((p) => p.id === id);
+		const site = await getFreshSiteContent();
+		const existing = site.projects.find((p) => p.id === id);
 		const validated = projectSchema.parse({
 			id,
 			title: form.data.title,
@@ -50,7 +51,9 @@ export const actions: Actions = {
 
 		await getContentStore().saveProject(validated);
 		invalidateContentCache();
-		await notifySearchEngines(['/projects']);
+		if (site.profile.sections.projects) {
+			await notifySearchEngines(['/projects']);
+		}
 		return message(form, { saved: `Project "${validated.title}" saved.` });
 	},
 
@@ -64,7 +67,8 @@ export const actions: Actions = {
 		const captionEn = String(fd.get('captionEn') ?? '').trim();
 		const captionFi = String(fd.get('captionFi') ?? '').trim();
 
-		const project = (await getFreshSiteContent()).projects.find((p) => p.id === projectId);
+		const site = await getFreshSiteContent();
+		const project = site.projects.find((p) => p.id === projectId);
 		if (!project) return fail(404, { error: 'Project not found.' });
 		if (project.images.length >= MAX_PROJECT_IMAGES) {
 			return fail(400, { error: `Maximum of ${MAX_PROJECT_IMAGES} images per project reached.` });
@@ -95,7 +99,9 @@ export const actions: Actions = {
 			});
 			await getContentStore().saveProject(updated);
 			invalidateContentCache();
-			await notifySearchEngines(['/projects']);
+			if (site.profile.sections.projects) {
+				await notifySearchEngines(['/projects']);
+			}
 			return { saved: `Uploaded image to "${project.title}".` };
 		} catch (err) {
 			if (uploadedUrl) await deleteImageAsset(uploadedUrl);
@@ -108,7 +114,8 @@ export const actions: Actions = {
 		const fd = await request.formData();
 		const projectId = String(fd.get('projectId') ?? '');
 		const imageId = String(fd.get('imageId') ?? '');
-		const project = (await getFreshSiteContent()).projects.find((p) => p.id === projectId);
+		const site = await getFreshSiteContent();
+		const project = site.projects.find((p) => p.id === projectId);
 		if (!project) return fail(404, { error: 'Project not found.' });
 
 		const target = project.images.find((img) => img.id === imageId);
@@ -120,7 +127,9 @@ export const actions: Actions = {
 		await getContentStore().saveProject(updated);
 		invalidateContentCache();
 		if (target) await deleteImageAsset(target.url);
-		await notifySearchEngines(['/projects']);
+		if (site.profile.sections.projects) {
+			await notifySearchEngines(['/projects']);
+		}
 		return { saved: 'Removed project image.' };
 	},
 
@@ -130,13 +139,16 @@ export const actions: Actions = {
 		const id = String(fd.get('id') ?? '');
 		if (!id) return fail(400, { error: 'Missing project ID.' });
 
-		const existing = (await getFreshSiteContent()).projects.find((p) => p.id === id);
+		const site = await getFreshSiteContent();
+		const existing = site.projects.find((p) => p.id === id);
 		await getContentStore().deleteProject(id);
 		invalidateContentCache();
 		if (existing && existing.images.length > 0) {
 			await Promise.all(existing.images.map((img) => deleteImageAsset(img.url)));
 		}
-		await notifySearchEngines(['/projects']);
+		if (site.profile.sections.projects) {
+			await notifySearchEngines(['/projects']);
+		}
 		return { saved: `Deleted project "${id}".` };
 	}
 };

@@ -8,7 +8,7 @@ export function buildJsonLd(
 	projects: Project[]
 ): string {
 	const base = siteUrl.replace(/\/+$/, '');
-	const publishedProjects = projects.filter((p) => p.published);
+	const publishedProjects = profile.sections.projects ? projects.filter((p) => p.published) : [];
 
 	const graph: Record<string, unknown>[] = [
 		{

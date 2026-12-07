@@ -34,6 +34,16 @@ const errorText = $derived(
 <section class="stack">
 	<h1 class="stage-h2">Projects &amp; Uploaded Screenshots</h1>
 
+	{#if !data.sections.projects}
+		<div class="banner info" role="note">
+			<span>
+				Projects &amp; Images is currently hidden on the public site (<code>/projects</code> returns
+				404). Edits here stay private until re-enabled in
+				<a href="/admin#public-sections">Profile &amp; Intro</a>.
+			</span>
+		</div>
+	{/if}
+
 	{#if savedText}
 		<div class="banner ok" role="status" aria-live="polite">
 			<CheckIcon width={16} height={16} aria-hidden="true" />

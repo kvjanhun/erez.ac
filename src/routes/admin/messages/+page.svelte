@@ -2,6 +2,7 @@
 import { browser } from '$app/environment';
 import { enhance as kitEnhance } from '$app/forms';
 import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+import ContactSectionToggle from '$lib/components/admin/ContactSectionToggle.svelte';
 import { createConfirmState } from '$lib/components/admin/confirm.svelte';
 import { buildSafeMailtoHref } from '$lib/messaging/contact';
 import type { ContactType } from '$lib/schemas/content';
@@ -81,6 +82,8 @@ async function copyContact(contact: string) {
 	{#if errorText}
 		<div class="banner err" role="alert">{errorText}</div>
 	{/if}
+
+	<ContactSectionToggle enabled={data.contactEnabled} />
 
 	{#if data.messages.length > 0}
 		<div class="grid">

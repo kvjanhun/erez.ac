@@ -39,7 +39,8 @@ export const actions: Actions = {
 		try {
 			const uploaded = await uploadImageAsset(file, 'gallery');
 			uploadedUrl = uploaded.url;
-			const existing = (await getFreshSiteContent()).gallery;
+			const site = await getFreshSiteContent();
+			const existing = site.gallery;
 			const nextSortOrder = existing.reduce((max, g) => Math.max(max, g.sortOrder), -1) + 1;
 			const item = galleryItemSchema.parse({
 				id: `photo-${randomUUID().slice(0, 8)}`,
@@ -55,7 +56,9 @@ export const actions: Actions = {
 			});
 			await getContentStore().saveGalleryItem(item);
 			invalidateContentCache();
-			await notifySearchEngines(['/projects']);
+			if (site.profile.sections.projects) {
+				await notifySearchEngines(['/projects']);
+			}
 			return message(form, { saved: `Added "${item.title.en}" to visual gallery.` });
 		} catch (err) {
 			if (uploadedUrl) await deleteImageAsset(uploadedUrl);
@@ -73,11 +76,14 @@ export const actions: Actions = {
 		const id = String(fd.get('id') ?? '');
 		if (!id) return fail(400, { error: 'Missing photo ID.' });
 
-		const existing = (await getFreshSiteContent()).gallery.find((g) => g.id === id);
+		const site = await getFreshSiteContent();
+		const existing = site.gallery.find((g) => g.id === id);
 		await getContentStore().deleteGalleryItem(id);
 		invalidateContentCache();
 		if (existing) await deleteImageAsset(existing.url);
-		await notifySearchEngines(['/projects']);
+		if (site.profile.sections.projects) {
+			await notifySearchEngines(['/projects']);
+		}
 		return { saved: 'Removed gallery photo.' };
 	}
 };

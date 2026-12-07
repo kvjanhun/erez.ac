@@ -1,20 +1,37 @@
 <script lang="ts">
 import HighlightsEditor from '$lib/components/admin/HighlightsEditor.svelte';
+import SectionVisibilityCard from '$lib/components/admin/SectionVisibilityCard.svelte';
 import { superForm } from 'sveltekit-superforms';
 import CheckIcon from '~icons/hugeicons/tick-02';
-import type { PageData } from './$types';
+import type { ActionData, PageData } from './$types';
 
-const { data }: { data: PageData } = $props();
+const { data, form: actionForm }: { data: PageData; form: ActionData } = $props();
+
+let sectionFeedback = $state<{ saved?: string; error?: string; updatedAt?: string } | null>(null);
 
 // svelte-ignore state_referenced_locally
 const { form, errors, message, submitting, enhance } = superForm(data.form, {
 	dataType: 'json',
-	resetForm: false
+	resetForm: false,
+	onSubmit() {
+		sectionFeedback = null;
+	}
 });
 
-const updatedAt = $derived($message?.updatedAt ?? data.updatedAt);
+const updatedAt = $derived(
+	sectionFeedback?.updatedAt ??
+		(actionForm && 'updatedAt' in actionForm ? actionForm.updatedAt : undefined) ??
+		$message?.updatedAt ??
+		data.updatedAt
+);
+const savedBanner = $derived(
+	sectionFeedback?.saved ??
+		(actionForm && 'saved' in actionForm ? actionForm.saved : undefined) ??
+		$message?.saved
+);
 const firstError = $derived(
-	$message?.error ??
+	sectionFeedback?.error ??
+		$message?.error ??
 		$errors.name?.[0] ??
 		$errors.email?.en?.[0] ??
 		$errors.email?.fi?.[0] ??
@@ -39,16 +56,18 @@ const firstError = $derived(
 		<span class="stamp">lastmod: {updatedAt.slice(0, 19).replace('T', ' ')}Z</span>
 	</div>
 
-	{#if $message?.saved}
+	{#if savedBanner}
 		<div class="banner ok" role="status" aria-live="polite">
 			<CheckIcon width={16} height={16} aria-hidden="true" />
-			<span>{$message.saved}</span>
+			<span>{savedBanner}</span>
 		</div>
 	{/if}
 
 	{#if firstError}
 		<div class="banner err" role="alert">{firstError}</div>
 	{/if}
+
+	<SectionVisibilityCard sections={data.sections} onFeedback={(fb) => (sectionFeedback = fb)} />
 
 	<form method="POST" action="?/saveProfile" class="card" use:enhance>
 		<div class="field">

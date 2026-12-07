@@ -18,11 +18,23 @@ describe('content & contact Zod schemas', () => {
 	it('remains backward-compatible with frozen v1 production Firestore documents', () => {
 		const parsed = siteContentSchema.parse(legacyProdV1);
 		expect(parsed.profile.email).toEqual({ en: 'hello@erez.ac', fi: 'hello@erez.ac' });
+		expect(parsed.profile.sections).toEqual({ projects: true, stack: true, contact: true });
 		expect(parsed.projects[0]?.images).toEqual([]);
 		expect(parsed.projects[0]?.published).toBe(true);
 		expect(parsed.projects[0]?.sortOrder).toBe(0);
 		expect(parsed.gallery[0]?.published).toBe(true);
 		expect(parsed.stack[0]?.icon).toBe('monitor');
+	});
+
+	it('defaults omitted section visibility flags safely when partially specified', () => {
+		const parsed = siteContentSchema.parse({
+			...legacyProdV1,
+			profile: {
+				...legacyProdV1.profile,
+				sections: { projects: false, stack: false }
+			}
+		});
+		expect(parsed.profile.sections).toEqual({ projects: false, stack: false, contact: true });
 	});
 
 	it('supports localized EN/FI email addresses and upgrades legacy string emails', () => {

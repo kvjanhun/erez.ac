@@ -3,7 +3,7 @@ import { UI_COPY } from '$lib/i18n/ui';
 import { CONTACT_MIN_LENGTH, MESSAGE_MIN_LENGTH } from '$lib/messaging/contact';
 import { type Locale, contactFormSchema, contactMessageSchema } from '$lib/schemas/content';
 import { zodAdapter } from '$lib/schemas/forms';
-import { getContentStore } from '$lib/server/content/repository';
+import { getCachedSiteContent, getContentStore } from '$lib/server/content/repository';
 import { resolveSiteUrl } from '$lib/server/env';
 import { verifyAltchaPayload } from '$lib/server/messaging/altcha';
 import { checkContactRateLimit, consumeContactRateLimit } from '$lib/server/messaging/rate-limit';
@@ -13,12 +13,24 @@ import { error } from '@sveltejs/kit';
 import { fail, message, setError, superValidate } from 'sveltekit-superforms';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async () => ({
-	form: await superValidate(zodAdapter(contactFormSchema))
-});
+export const load: PageServerLoad = async ({ parent }) => {
+	const { content } = await parent();
+	if (!content.profile.sections.contact) {
+		error(404, 'Not found');
+	}
+
+	return {
+		form: await superValidate(zodAdapter(contactFormSchema))
+	};
+};
 
 export const actions: Actions = {
 	default: async ({ request, params, url, getClientAddress, setHeaders }) => {
+		const { profile } = await getCachedSiteContent();
+		if (!profile.sections.contact) {
+			error(404, 'Not found');
+		}
+
 		const locale: Locale = params.lang === 'fi' ? 'fi' : 'en';
 		const copy = UI_COPY[locale];
 

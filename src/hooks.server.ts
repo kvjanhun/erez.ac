@@ -1,4 +1,6 @@
+import { getSectionForPath } from '$lib/sections';
 import { getAdminSessionFromCookies } from '$lib/server/auth/session';
+import { getCachedSiteContent } from '$lib/server/content/repository';
 import { getConfig } from '$lib/server/env';
 import { type Handle, redirect } from '@sveltejs/kit';
 
@@ -18,12 +20,28 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	const response = await resolve(event, {
-		transformPageChunk: ({ html }) => {
-			const lang = pathname === '/fi' || pathname.startsWith('/fi/') ? 'fi' : 'en';
-			return html.replace('<html lang="en">', `<html lang="${lang}">`);
-		}
-	});
+	const section = getSectionForPath(pathname);
+	let response: Response;
+	if (
+		section !== null &&
+		event.isDataRequest &&
+		!(await getCachedSiteContent()).profile.sections[section]
+	) {
+		response = new Response(JSON.stringify({ message: 'Not found' }), {
+			status: 404,
+			headers: {
+				'content-type': 'application/json; charset=utf-8',
+				'cache-control': 'no-store'
+			}
+		});
+	} else {
+		response = await resolve(event, {
+			transformPageChunk: ({ html }) => {
+				const lang = pathname === '/fi' || pathname.startsWith('/fi/') ? 'fi' : 'en';
+				return html.replace('<html lang="en">', `<html lang="${lang}">`);
+			}
+		});
+	}
 
 	response.headers.set('x-content-type-options', 'nosniff');
 	response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');

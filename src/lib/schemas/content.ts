@@ -26,6 +26,19 @@ export const highlightItemSchema = z.object({
 });
 export type HighlightItem = z.infer<typeof highlightItemSchema>;
 
+export const sectionVisibilitySchema = z.object({
+	projects: z.boolean().default(true),
+	stack: z.boolean().default(true),
+	contact: z.boolean().default(true)
+});
+export type SectionVisibility = z.infer<typeof sectionVisibilitySchema>;
+
+export const DEFAULT_SECTION_VISIBILITY: SectionVisibility = {
+	projects: true,
+	stack: true,
+	contact: true
+};
+
 export const profileSchema = z.object({
 	name: z.string().trim().min(1).max(80),
 	domain: z.string().trim().min(1).max(80),
@@ -39,6 +52,7 @@ export const profileSchema = z.object({
 		fi: z.array(z.string().trim().min(1)).min(1).max(5)
 	}),
 	highlights: z.array(highlightItemSchema).max(4),
+	sections: sectionVisibilitySchema.default(DEFAULT_SECTION_VISIBILITY),
 	updatedAt: z.string().datetime()
 });
 export type Profile = z.infer<typeof profileSchema>;

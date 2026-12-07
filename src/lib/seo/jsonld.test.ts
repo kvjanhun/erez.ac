@@ -23,4 +23,14 @@ describe('JSON-LD builder', () => {
 		expect(output).toContain('\\u003c/script>');
 		expect(output).not.toContain('Secret Draft');
 	});
+
+	it('omits SoftwareApplication project entries when the projects section is hidden', () => {
+		const content = createDefaultContent();
+		content.profile.sections.projects = false;
+
+		const output = buildJsonLd('https://erez.ac', 'en', content.profile, content.projects);
+		expect(output).toContain('"@type":"Person"');
+		expect(output).not.toContain('SoftwareApplication');
+		expect(output).not.toContain('Sanakenno');
+	});
 });

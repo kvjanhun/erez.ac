@@ -51,6 +51,11 @@ export function createDefaultContent(): SiteContent {
 					}
 				}
 			],
+			sections: {
+				projects: true,
+				stack: true,
+				contact: true
+			},
 			updatedAt: INITIAL_TIMESTAMP
 		},
 		projects: [

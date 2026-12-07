@@ -14,15 +14,34 @@ import type { LayoutData } from './$types';
 const { data, children }: { data: LayoutData; children: Snippet } = $props();
 
 const navItems = $derived([
-	{ href: '/admin', label: 'Profile & Intro', icon: UserIcon, badge: 0 },
-	{ href: '/admin/projects', label: 'Projects & Images', icon: LayoutGridIcon, badge: 0 },
-	{ href: '/admin/gallery', label: 'Gallery', icon: ImageIcon, badge: 0 },
-	{ href: '/admin/stack', label: 'Tech Stack', icon: LayersIcon, badge: 0 },
+	{ href: '/admin', label: 'Profile & Intro', icon: UserIcon, badge: 0, hidden: false },
+	{
+		href: '/admin/projects',
+		label: 'Projects & Images',
+		icon: LayoutGridIcon,
+		badge: 0,
+		hidden: !data.sections.projects
+	},
+	{
+		href: '/admin/gallery',
+		label: 'Gallery',
+		icon: ImageIcon,
+		badge: 0,
+		hidden: !data.sections.projects
+	},
+	{
+		href: '/admin/stack',
+		label: 'Tech Stack',
+		icon: LayersIcon,
+		badge: 0,
+		hidden: !data.sections.stack
+	},
 	{
 		href: '/admin/messages',
 		label: 'Messages',
 		icon: InboxIcon,
-		badge: data.unreadMessageCount
+		badge: data.unreadMessageCount,
+		hidden: !data.sections.contact
 	}
 ]);
 </script>
@@ -51,6 +70,9 @@ const navItems = $derived([
 					>
 						<Icon width={15} height={15} aria-hidden="true" />
 						<span>{item.label}</span>
+						{#if item.hidden}
+							<span class="nav-pill-off">Hidden</span>
+						{/if}
 						{#if item.badge > 0}
 							<span class="nav-badge" aria-label={`${item.badge} unread`}>{item.badge}</span>
 						{/if}
@@ -161,6 +183,20 @@ const navItems = $derived([
 		font-size: 0.66rem;
 		font-weight: 600;
 		line-height: 1.35;
+	}
+
+	.nav-pill-off {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.05rem 0.38rem;
+		border-radius: 999px;
+		background: var(--slab-deep);
+		border: 1px solid var(--slab-border);
+		color: var(--slab-ink);
+		font-size: 0.62rem;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		line-height: 1.4;
 	}
 
 	.admin-main {

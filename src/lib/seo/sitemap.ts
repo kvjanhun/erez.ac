@@ -31,12 +31,18 @@ export function computeSitemapEntries(content: SiteContent): SitemapEntry[] {
 		...content.stack.map((s) => s.updatedAt)
 	]);
 
-	return [
-		{ path: '/', lastmod: content.profile.updatedAt },
-		{ path: '/projects', lastmod: projectsLastmod },
-		{ path: '/stack', lastmod: stackLastmod },
-		{ path: '/contact', lastmod: content.profile.updatedAt }
-	];
+	const { sections } = content.profile;
+	const entries: SitemapEntry[] = [{ path: '/', lastmod: content.profile.updatedAt }];
+	if (sections.projects) {
+		entries.push({ path: '/projects', lastmod: projectsLastmod });
+	}
+	if (sections.stack) {
+		entries.push({ path: '/stack', lastmod: stackLastmod });
+	}
+	if (sections.contact) {
+		entries.push({ path: '/contact', lastmod: content.profile.updatedAt });
+	}
+	return entries;
 }
 
 export function renderSitemapXml(siteUrl: string, content: SiteContent): string {

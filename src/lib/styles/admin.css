@@ -171,6 +171,85 @@
 		border: 1px solid var(--status-err);
 	}
 
+	.admin-shell .banner.info {
+		background: var(--surface-recessed);
+		border: 1px solid var(--border-strong);
+		color: var(--ink);
+	}
+
+	.admin-shell .banner.info a {
+		color: var(--accent-on-surface);
+		font-weight: 500;
+		text-underline-offset: 2px;
+	}
+
+	.admin-shell input[type="checkbox"].cms-switch {
+		appearance: none;
+		-webkit-appearance: none;
+		position: relative;
+		flex-shrink: 0;
+		inline-size: 2.75rem;
+		block-size: 1.55rem;
+		margin: 0;
+		border-radius: 999px;
+		background: var(--surface-recessed);
+		border: 1px solid var(--border-strong);
+		accent-color: var(--accent-on-surface);
+		cursor: pointer;
+		transition: background-color 0.16s ease, border-color 0.16s ease;
+	}
+
+	.admin-shell input[type="checkbox"].cms-switch::before {
+		content: "";
+		position: absolute;
+		inset-block-start: 2px;
+		inset-inline-start: 2px;
+		inline-size: calc(1.55rem - 6px);
+		block-size: calc(1.55rem - 6px);
+		border-radius: 999px;
+		background: var(--ink-muted);
+		transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
+	}
+
+	.admin-shell input[type="checkbox"].cms-switch:checked {
+		background: var(--accent-on-surface);
+		border-color: var(--accent-on-surface);
+	}
+
+	.admin-shell input[type="checkbox"].cms-switch:checked::before {
+		background: var(--accent-on-surface-ink);
+		transform: translateX(1.2rem);
+	}
+
+	.admin-shell input[type="checkbox"].cms-switch:focus-visible {
+		outline: 2.5px solid var(--accent-on-surface);
+		outline-offset: 3px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.admin-shell input[type="checkbox"].cms-switch,
+		.admin-shell input[type="checkbox"].cms-switch::before {
+			transition: none;
+		}
+	}
+
+	@media (forced-colors: active) {
+		.admin-shell input[type="checkbox"].cms-switch {
+			background: Canvas;
+			border-color: ButtonText;
+		}
+		.admin-shell input[type="checkbox"].cms-switch::before {
+			background: ButtonText;
+		}
+		.admin-shell input[type="checkbox"].cms-switch:checked {
+			background: Highlight;
+			border-color: Highlight;
+		}
+		.admin-shell input[type="checkbox"].cms-switch:checked::before {
+			background: HighlightText;
+		}
+	}
+
 	.admin-shell .empty {
 		color: var(--ink-muted);
 		font-size: 0.92rem;

@@ -40,6 +40,7 @@ export const actions: Actions = {
 			return fail(400, { form });
 		}
 
+		const site = await getFreshSiteContent();
 		const validated = stackGroupSchema.parse({
 			...form.data,
 			id: form.data.id.toLowerCase(),
@@ -48,7 +49,9 @@ export const actions: Actions = {
 
 		await getContentStore().saveStackGroup(validated);
 		invalidateContentCache();
-		await notifySearchEngines(['/stack']);
+		if (site.profile.sections.stack) {
+			await notifySearchEngines(['/stack']);
+		}
 		return message(form, { saved: `Saved stack group "${validated.category.en}".` });
 	},
 
@@ -57,9 +60,12 @@ export const actions: Actions = {
 		const fd = await request.formData();
 		const id = String(fd.get('id') ?? '');
 		if (!id) return fail(400, { error: 'Missing group ID.' });
+		const site = await getFreshSiteContent();
 		await getContentStore().deleteStackGroup(id);
 		invalidateContentCache();
-		await notifySearchEngines(['/stack']);
+		if (site.profile.sections.stack) {
+			await notifySearchEngines(['/stack']);
+		}
 		return { saved: `Deleted stack group "${id}".` };
 	}
 };

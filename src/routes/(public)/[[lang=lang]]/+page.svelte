@@ -61,15 +61,27 @@ function resolveHighlightIcon(name: HighlightItem['icon']) {
 		</div>
 	{/if}
 
-	<div class="quick-jump">
-		<a class="btn-solid" href={localePath('/projects', data.locale)}>
-			<span>{copy.overview.ctaProjects}</span>
-			<ArrowRightIcon width={15} height={15} aria-hidden="true" />
-		</a>
-		<a class="btn-ghost" href={localePath('/contact', data.locale)}>
-			{copy.overview.ctaContact}
-		</a>
-	</div>
+	{#if profile.sections.projects || profile.sections.contact}
+		<div class="quick-jump">
+			{#if profile.sections.projects}
+				<a class="btn-solid" href={localePath('/projects', data.locale)}>
+					<span>{copy.overview.ctaProjects}</span>
+					<ArrowRightIcon width={15} height={15} aria-hidden="true" />
+				</a>
+			{/if}
+			{#if profile.sections.contact}
+				<a
+					class={profile.sections.projects ? 'btn-ghost' : 'btn-solid'}
+					href={localePath('/contact', data.locale)}
+				>
+					<span>{copy.overview.ctaContact}</span>
+					{#if !profile.sections.projects}
+						<ArrowRightIcon width={15} height={15} aria-hidden="true" />
+					{/if}
+				</a>
+			{/if}
+		</div>
+	{/if}
 </section>
 
 <style>

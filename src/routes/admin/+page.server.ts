@@ -1,4 +1,4 @@
-import { profileSchema } from '$lib/schemas/content';
+import { profileSchema, sectionVisibilitySchema } from '$lib/schemas/content';
 import {
 	parseParagraphs,
 	profileFormSchema,
@@ -11,6 +11,7 @@ import {
 	getFreshSiteContent,
 	invalidateContentCache
 } from '$lib/server/content/repository';
+import { updateSectionVisibility } from '$lib/server/content/sections';
 import { notifySearchEngines } from '$lib/server/seo/indexnow';
 import { fail, message, superValidate } from 'sveltekit-superforms';
 import type { Actions, PageServerLoad } from './$types';
@@ -20,11 +21,36 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const { profile } = await getFreshSiteContent();
 	return {
 		form: await superValidate(profileToFormData(profile), zodAdapter(profileFormSchema)),
+		sections: profile.sections,
 		updatedAt: profile.updatedAt
 	};
 };
 
 export const actions: Actions = {
+	saveSections: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const nextSections = sectionVisibilitySchema.parse({
+			projects: fd.get('projects') === 'on' || fd.get('projects') === 'true',
+			stack: fd.get('stack') === 'on' || fd.get('stack') === 'true',
+			contact: fd.get('contact') === 'on' || fd.get('contact') === 'true'
+		});
+
+		const { updatedAt, sections } = await updateSectionVisibility(nextSections);
+		const hidden = [
+			!sections.projects ? 'Projects & Images' : null,
+			!sections.stack ? 'Tech Stack' : null,
+			!sections.contact ? 'Message' : null
+		].filter((v): v is string => v !== null);
+
+		const saved =
+			hidden.length === 0
+				? 'All public sections are visible — navigation and /sitemap.xml updated.'
+				: `Section visibility updated (hidden: ${hidden.join(', ')}) — navigation and /sitemap.xml updated.`;
+
+		return { saved, updatedAt };
+	},
+
 	saveProfile: async ({ request, locals }) => {
 		requireAdmin(locals);
 		const form = await superValidate(request, zodAdapter(profileFormSchema));
@@ -52,7 +78,7 @@ export const actions: Actions = {
 
 		await getContentStore().saveProfile(validated);
 		invalidateContentCache();
-		await notifySearchEngines(['/', '/contact']);
+		await notifySearchEngines(validated.sections.contact ? ['/', '/contact'] : ['/']);
 
 		return message(form, {
 			saved: 'Saved to store, SSR cache invalidated, and /sitemap.xml lastmod updated.',

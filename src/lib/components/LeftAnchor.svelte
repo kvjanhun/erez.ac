@@ -31,40 +31,46 @@ const strippedPath = $derived(
 	pathname === '/fi' ? '/' : pathname.replace(/^\/fi(?=\/)/, '') || '/'
 );
 
-const chapters = $derived([
-	{
-		key: 'overview',
-		href: localePath('/', locale),
-		active: strippedPath === '/',
-		title: copy.tabs.overview.title,
-		hint: copy.tabs.overview.hint,
-		icon: UserIcon
-	},
-	{
-		key: 'projects',
-		href: localePath('/projects', locale),
-		active: strippedPath.startsWith('/projects'),
-		title: copy.tabs.projects.title,
-		hint: copy.tabs.projects.hint,
-		icon: ImageIcon
-	},
-	{
-		key: 'stack',
-		href: localePath('/stack', locale),
-		active: strippedPath.startsWith('/stack'),
-		title: copy.tabs.stack.title,
-		hint: copy.tabs.stack.hint,
-		icon: LayersIcon
-	},
-	{
-		key: 'contact',
-		href: localePath('/contact', locale),
-		active: strippedPath.startsWith('/contact'),
-		title: copy.tabs.contact.title,
-		hint: copy.tabs.contact.hint,
-		icon: SendIcon
-	}
-]);
+const chapters = $derived(
+	[
+		{
+			key: 'overview',
+			visible: true,
+			href: localePath('/', locale),
+			active: strippedPath === '/',
+			title: copy.tabs.overview.title,
+			hint: copy.tabs.overview.hint,
+			icon: UserIcon
+		},
+		{
+			key: 'projects',
+			visible: profile.sections.projects,
+			href: localePath('/projects', locale),
+			active: strippedPath.startsWith('/projects'),
+			title: copy.tabs.projects.title,
+			hint: copy.tabs.projects.hint,
+			icon: ImageIcon
+		},
+		{
+			key: 'stack',
+			visible: profile.sections.stack,
+			href: localePath('/stack', locale),
+			active: strippedPath.startsWith('/stack'),
+			title: copy.tabs.stack.title,
+			hint: copy.tabs.stack.hint,
+			icon: LayersIcon
+		},
+		{
+			key: 'contact',
+			visible: profile.sections.contact,
+			href: localePath('/contact', locale),
+			active: strippedPath.startsWith('/contact'),
+			title: copy.tabs.contact.title,
+			hint: copy.tabs.contact.hint,
+			icon: SendIcon
+		}
+	].filter((chapter) => chapter.visible)
+);
 
 let renderedDark = $state(false);
 let copyBtnEl = $state<HTMLButtonElement | undefined>();
@@ -336,6 +342,9 @@ async function copyEmail() {
 	@media (max-width: 59.99rem) {
 		.chapter-list {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.chapter-list:has(> :only-child) {
+			grid-template-columns: 1fr;
 		}
 	}
 
