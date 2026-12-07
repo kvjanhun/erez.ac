@@ -176,5 +176,20 @@ describe('JSON-LD builder', () => {
 		});
 		expect(stackOutput).toContain('"@type":"WebPage"');
 		expect(stackOutput).not.toContain('SoftwareApplication');
+
+		for (const route of ['/privacy', '/licenses'] as const) {
+			const noticeOutput = buildJsonLd({
+				siteUrl: 'https://erez.ac',
+				route,
+				canonicalUrl: `https://erez.ac${route}`,
+				locale: 'en',
+				pageTitle: `${route} — Konsta Janhunen`,
+				pageDescription: 'Notice page.',
+				profile: content.profile
+			});
+			expect(noticeOutput).toContain('"@type":"WebPage"');
+			expect(noticeOutput).not.toContain('ContactPage');
+			expect(noticeOutput).not.toContain('SoftwareApplication');
+		}
 	});
 });

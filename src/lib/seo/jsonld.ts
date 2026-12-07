@@ -215,9 +215,16 @@ export function buildJsonLd(input: JsonLdInput): string {
 			about: { '@id': `${base}/#person` },
 			dateModified: stackLastmod
 		};
-	} else {
+	} else if (route === '/contact') {
 		pageNode = {
 			'@type': 'ContactPage',
+			...basePageNode,
+			about: { '@id': `${base}/#person` },
+			dateModified: profile.updatedAt
+		};
+	} else {
+		pageNode = {
+			'@type': 'WebPage',
 			...basePageNode,
 			about: { '@id': `${base}/#person` },
 			dateModified: profile.updatedAt

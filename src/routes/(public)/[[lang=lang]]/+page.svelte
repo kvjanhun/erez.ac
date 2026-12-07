@@ -55,27 +55,34 @@ function resolveHighlightIcon(name: HighlightItem['icon']) {
 		</div>
 	{/if}
 
-	{#if profile.sections.projects || profile.sections.contact}
-		<div class="quick-jump">
-			{#if profile.sections.projects}
-				<a class="btn-solid" href={localePath('/projects', data.locale)}>
-					<span>{copy.overview.ctaProjects}</span>
-					<ArrowRightIcon width={15} height={15} aria-hidden="true" />
-				</a>
-			{/if}
-			{#if profile.sections.contact}
-				<a
-					class={profile.sections.projects ? 'btn-ghost' : 'btn-solid'}
-					href={localePath('/contact', data.locale)}
-				>
-					<span>{copy.overview.ctaContact}</span>
-					{#if !profile.sections.projects}
+	<div class="overview-foot">
+		{#if profile.sections.projects || profile.sections.contact}
+			<div class="quick-jump">
+				{#if profile.sections.projects}
+					<a class="btn-solid" href={localePath('/projects', data.locale)}>
+						<span>{copy.overview.ctaProjects}</span>
 						<ArrowRightIcon width={15} height={15} aria-hidden="true" />
-					{/if}
-				</a>
-			{/if}
+					</a>
+				{/if}
+				{#if profile.sections.contact}
+					<a
+						class={profile.sections.projects ? 'btn-ghost' : 'btn-solid'}
+						href={localePath('/contact', data.locale)}
+					>
+						<span>{copy.overview.ctaContact}</span>
+						{#if !profile.sections.projects}
+							<ArrowRightIcon width={15} height={15} aria-hidden="true" />
+						{/if}
+					</a>
+				{/if}
+			</div>
+		{/if}
+
+		<div class="overview-meta">
+			<a class="meta-link" href={localePath('/privacy', data.locale)}>{copy.footer.privacy}</a>
+			<a class="meta-link" href={localePath('/licenses', data.locale)}>{copy.footer.licenses}</a>
 		</div>
-	{/if}
+	</div>
 </section>
 
 <style>
@@ -130,9 +137,42 @@ function resolveHighlightIcon(name: HighlightItem['icon']) {
 		margin-block-start: 0.25rem;
 	}
 
+	.overview-foot {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		align-items: flex-end;
+		gap: 0.9rem 1.5rem;
+	}
+
 	.quick-jump {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.65rem;
+	}
+
+	.overview-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 1.15rem;
+	}
+
+	.meta-link {
+		display: inline-flex;
+		align-items: flex-end;
+		min-block-size: 24px;
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+		line-height: 1.15;
+		color: var(--ink-muted);
+		text-decoration: none;
+		transition: color 0.14s ease;
+	}
+
+	.meta-link:hover {
+		color: var(--accent-on-surface);
+		text-decoration: underline;
+		text-underline-offset: 4px;
 	}
 </style>

@@ -10,7 +10,7 @@ pnpm install
 pnpm dev
 ```
 
-- Public site (EN / FI): `http://localhost:5180` and `http://localhost:5180/fi`
+- Public site (EN / FI): `http://localhost:5180` and `http://localhost:5180/fi` (including `/privacy` and `/licenses` notice pages)
 - Admin Studio & Messages Inbox: `http://localhost:5180/admin` and `http://localhost:5180/admin/messages` (uses `DEV_AUTH_BYPASS=true` locally when set in `.env`; strictly disabled in production). Public visibility for Projects & Images, Tech Stack, and Message can be toggled in `/admin` (and `/contact` directly in `/admin/messages`); disabled paths return `404` and are removed from navigation and `/sitemap.xml`.
 - Dynamic SEO & verification endpoints: `/sitemap.xml`, `/robots.txt`, `/health`, `/api/altcha`
 
@@ -43,7 +43,7 @@ Pushing to `main` triggers `.github/workflows/deploy.yml`, which re-runs all ver
 - `NOINDEX_SITE` (set to `true` while live on `*.run.app` before attaching `erez.ac` so search engines do not index the temporary Cloud Run URL; unset or set to `false` once `erez.ac` is attached)
 - `GCP_RUNTIME_SERVICE_ACCOUNT` (recommended: least-privilege Cloud Run runtime service account with Firestore User, Storage Object Admin on `GCS_MEDIA_BUCKET`, and Secret Manager Secret Accessor)
 - `GOOGLE_OAUTH_ENABLED` (set to `true` once `erez-google-oauth-client-id` and `erez-google-oauth-client-secret` exist in Secret Manager)
-- `TELEGRAM_ENABLED` (set to `true` once `erez-telegram-bot-token` and `erez-telegram-chat-id` exist in Secret Manager for instant contact message alerts)
+- `TELEGRAM_ENABLED` (set to `true` once `erez-telegram-bot-token` and `erez-telegram-chat-id` exist in Secret Manager for instant PII-free contact message alerts)
 - `INDEXNOW_SECRET_NAME` (set to `erez-indexnow-key` once that secret exists in Secret Manager)
 - `GCS_MEDIA_PUBLIC_BASE_URL` (optional custom CDN origin for uploaded media)
 - `XFF_DEPTH` (defaults to `1` for Cloud Run directly; set to `2` if fronted by an extra reverse proxy like Cloudflare)

@@ -16,7 +16,18 @@ async function assertAccessibleAndNoOverflow(page: import('@playwright/test').Pa
 test('public routes pass WCAG A/AA and have zero horizontal overflow across viewports and themes', async ({
 	page
 }) => {
-	const routes = ['/', '/projects', '/stack', '/contact', '/fi', '/fi/projects'];
+	const routes = [
+		'/',
+		'/projects',
+		'/stack',
+		'/contact',
+		'/privacy',
+		'/licenses',
+		'/fi',
+		'/fi/projects',
+		'/fi/privacy',
+		'/fi/licenses'
+	];
 
 	// Desktop light & dark
 	await page.setViewportSize({ width: 1280, height: 800 });
@@ -28,12 +39,15 @@ test('public routes pass WCAG A/AA and have zero horizontal overflow across view
 		}
 	}
 
-	// Mobile light & dark
+	// Mobile light & dark (including expanded full license text disclosure)
 	await page.setViewportSize({ width: 390, height: 844 });
 	for (const colorScheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme });
-		for (const route of ['/', '/projects', '/stack', '/contact']) {
+		for (const route of ['/', '/projects', '/stack', '/contact', '/privacy', '/licenses']) {
 			await page.goto(route);
+			if (route === '/licenses') {
+				await page.locator('#license-OFL-1\\.1 > summary').click();
+			}
 			await assertAccessibleAndNoOverflow(page, `${route} mobile ${colorScheme}`);
 		}
 	}

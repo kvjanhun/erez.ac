@@ -1,7 +1,7 @@
 import { UI_COPY, localePath, pickLocale } from '$lib/i18n/ui';
 import type { Locale, Profile, Project } from '$lib/schemas/content';
 
-export type PublicRoute = '/' | '/projects' | '/stack' | '/contact';
+export type PublicRoute = '/' | '/projects' | '/stack' | '/contact' | '/privacy' | '/licenses';
 
 export interface SeoLinks {
 	canonical: string;
@@ -30,6 +30,8 @@ export function resolvePublicRoute(pathname: string): PublicRoute {
 	if (stripped === '/projects' || stripped.startsWith('/projects/')) return '/projects';
 	if (stripped === '/stack' || stripped.startsWith('/stack/')) return '/stack';
 	if (stripped === '/contact' || stripped.startsWith('/contact/')) return '/contact';
+	if (stripped === '/privacy' || stripped.startsWith('/privacy/')) return '/privacy';
+	if (stripped === '/licenses' || stripped.startsWith('/licenses/')) return '/licenses';
 	return '/';
 }
 
@@ -68,6 +70,10 @@ function buildRouteDescription(
 			return `${profile.name} — ${copy.seo.stackDescription}`;
 		case '/contact':
 			return `${profile.name} — ${copy.seo.contactDescription}`;
+		case '/privacy':
+			return `${profile.name} — ${copy.seo.privacyDescription}`;
+		case '/licenses':
+			return `${profile.name} — ${copy.seo.licensesDescription}`;
 		default:
 			return `${profile.name} — ${pickLocale(profile.statement, locale)}`;
 	}
@@ -95,6 +101,12 @@ export function buildPageSeo(
 			break;
 		case '/contact':
 			title = `${copy.seo.contactPrefix} — ${profile.name}`;
+			break;
+		case '/privacy':
+			title = `${copy.seo.privacyPrefix} — ${profile.name}`;
+			break;
+		case '/licenses':
+			title = `${copy.seo.licensesPrefix} — ${profile.name}`;
 			break;
 		default:
 			title = `${profile.name} — ${role}`;

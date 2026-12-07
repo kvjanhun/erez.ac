@@ -333,7 +333,9 @@ test('all right-pane views and admin panel share a uniform surface language in l
 		{ path: '/', card: '.highlight-strip', recessed: null },
 		{ path: '/projects', card: '.showcase-card', recessed: '.fallback-plate' },
 		{ path: '/stack', card: '.stack-ledger', recessed: null },
-		{ path: '/contact', card: '.msg-shell', recessed: '#contact-message-body' }
+		{ path: '/contact', card: '.msg-shell', recessed: '#contact-message-body' },
+		{ path: '/privacy', card: '.notice-ledger', recessed: null },
+		{ path: '/licenses', card: '.license-ledger', recessed: '.license-badge' }
 	];
 
 	for (const colorScheme of ['light', 'dark'] as const) {
@@ -393,4 +395,93 @@ test('all right-pane views and admin panel share a uniform surface language in l
 		expect(adminCardBg, `admin card (${colorScheme})`).toBe(expectedSurface);
 		expect(adminInputBg, `admin input (${colorScheme})`).toBe(expectedRecessed);
 	}
+});
+
+test('privacy notice and open-source licenses pages work bilingually and link from overview and contact', async ({
+	page
+}) => {
+	// Overview right pane exposes Privacy & Licenses (no dot separator) while left footer stays clean single-row
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/');
+	await expect(page.locator('.left-anchor')).not.toContainText(/Privacy|Licenses/);
+	const overviewMeta = page.locator('main .overview-meta');
+	await expect(overviewMeta).not.toContainText('·');
+	await expect(overviewMeta.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+		'href',
+		'/privacy'
+	);
+	await expect(overviewMeta.getByRole('link', { name: 'Licenses' })).toHaveAttribute(
+		'href',
+		'/licenses'
+	);
+
+	// Desktop: sits on the right side of the quick-jump CTA links, bottom-aligned; Mobile: wraps below them
+	const desktopPlacement = await page.evaluate(() => {
+		const jump = document.querySelector<HTMLElement>('.quick-jump')?.getBoundingClientRect();
+		const meta = document.querySelector<HTMLElement>('.overview-meta')?.getBoundingClientRect();
+		if (!jump || !meta) return null;
+		return {
+			toTheRight: meta.left >= jump.right,
+			bottomAligned: Math.abs(meta.bottom - jump.bottom) <= 1
+		};
+	});
+	expect(desktopPlacement).toEqual({ toTheRight: true, bottomAligned: true });
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	const mobilePlacement = await page.evaluate(() => {
+		const jump = document.querySelector<HTMLElement>('.quick-jump')?.getBoundingClientRect();
+		const meta = document.querySelector<HTMLElement>('.overview-meta')?.getBoundingClientRect();
+		if (!jump || !meta) return null;
+		return { below: meta.top >= jump.bottom };
+	});
+	expect(mobilePlacement).toEqual({ below: true });
+	await page.setViewportSize({ width: 1280, height: 800 });
+
+	// Contact right pane links only to Privacy notice (not Licenses)
+	await page.goto('/contact');
+	const privacyLink = page.locator('main').getByRole('link', { name: 'Privacy notice' });
+	await expect(privacyLink).toHaveAttribute('href', '/privacy');
+	await expect(page.locator('main').getByRole('link', { name: /Licenses/i })).toHaveCount(0);
+	await privacyLink.click();
+
+	await expect(page).toHaveURL(/\/privacy$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Privacy Notice' })).toBeVisible();
+	await expect(page.locator('main')).toContainText(/legitimate interest/i);
+	await expect(page.locator('main')).toContainText(/sole admin/i);
+	await expect(page.locator('main')).toContainText(/Google Cloud in the EU/i);
+	await expect(page.locator('main')).toContainText(/12 months/i);
+	await expect(page.locator('main')).toContainText(/tietosuoja\.fi/i);
+
+	// Language switch preserves /privacy -> /fi/privacy
+	await page.getByRole('link', { name: /Switch to Finnish/i }).click();
+	await expect(page).toHaveURL(/\/fi\/privacy$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Tietosuojaseloste' })).toBeVisible();
+	await expect(page.locator('main')).toContainText(/oikeutettuun etuun/i);
+	await expect(page.locator('main')).toContainText(/ainoana ylläpitäjänä/i);
+	await expect(page.locator('main')).toContainText(/12 kuukauden/i);
+
+	// Finnish overview right pane links to /fi/licenses, which switches cleanly to /licenses
+	await page.goto('/fi');
+	await page.locator('main .overview-meta').getByRole('link', { name: 'Lisenssit' }).click();
+	await expect(page).toHaveURL(/\/fi\/licenses$/);
+	await expect(
+		page.getByRole('heading', { level: 1, name: 'Avoimen lähdekoodin lisenssit' })
+	).toBeVisible();
+
+	await page.getByRole('link', { name: /Vaihda englanniksi/i }).click();
+	await expect(page).toHaveURL(/\/licenses$/);
+	await expect(page.getByRole('heading', { level: 1, name: 'Open-Source Licenses' })).toBeVisible();
+	await expect(page.locator('main')).toContainText('Sora');
+	await expect(page.locator('main')).toContainText('Plus Jakarta Sans');
+	await expect(page.locator('main')).toContainText('JetBrains Mono');
+	await expect(page.locator('main')).toContainText('Hugeicons');
+	await expect(page.locator('main')).toContainText('ALTCHA');
+	await expect(page.locator('main')).toContainText('@google-cloud/firestore');
+
+	// Clicking an OFL-1.1 license badge expands the verbatim SIL OFL-1.1 license text
+	const oflDetails = page.locator('#license-OFL-1\\.1');
+	await expect(oflDetails).not.toHaveAttribute('open', '');
+	await page.locator('.license-badge', { hasText: 'OFL-1.1' }).first().click();
+	await expect(oflDetails).toHaveAttribute('open', '');
+	await expect(oflDetails.locator('pre')).toContainText('SIL OPEN FONT LICENSE Version 1.1');
 });

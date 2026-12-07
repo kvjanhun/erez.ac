@@ -26,6 +26,10 @@ export const UI_COPY = {
 		darkModeLabel: 'Dark mode',
 		copiedEmail: 'Copied email address',
 		copyEmailFailed: 'Could not copy email address',
+		footer: {
+			privacy: 'Privacy',
+			licenses: 'Licenses'
+		},
 		tabs: {
 			overview: { title: 'Overview', hint: 'Intro & approach' },
 			projects: { title: 'Projects & Images', hint: 'Selected work & gallery' },
@@ -61,18 +65,26 @@ export const UI_COPY = {
 			rateLimited:
 				'Too many messages sent recently (limit: 2 per 3 minutes). Please try again shortly.',
 			saveFailed: 'Could not save your message right now. Please try emailing directly.',
-			sendFailed: 'Could not send your message right now. Please try again or email directly.'
+			sendFailed: 'Could not send your message right now. Please try again or email directly.',
+			privacySummary: 'Messages are private—readable only by me to reply to you, and never shared.',
+			privacyLink: 'Privacy notice'
 		},
 		seo: {
 			projectsPrefix: 'Projects & Visuals',
 			stackPrefix: 'Tech Stack',
 			contactPrefix: 'Message',
+			privacyPrefix: 'Privacy Notice',
+			licensesPrefix: 'Open-Source Licenses',
 			projectsDescription: 'Selected web applications, integrations, and visual project showcase.',
 			projectsFeaturingPrefix: 'Featuring',
 			stackDescription:
 				'Tools, languages, cloud infrastructure, and architecture notes behind the work.',
 			contactDescription:
-				'Send a direct message regarding web engineering, integrations, or independent software.'
+				'Send a direct message regarding web engineering, integrations, or independent software.',
+			privacyDescription:
+				'How personal data is handled when browsing this site or sending a direct message.',
+			licensesDescription:
+				'Open-source typography, icons, and software license attributions used to build and serve this site.'
 		},
 		error: {
 			notFoundTitle: 'Page not found',
@@ -91,6 +103,10 @@ export const UI_COPY = {
 		darkModeLabel: 'Tumma tila',
 		copiedEmail: 'Sähköpostiosoite kopioitu',
 		copyEmailFailed: 'Sähköpostiosoitteen kopiointi epäonnistui',
+		footer: {
+			privacy: 'Tietosuoja',
+			licenses: 'Lisenssit'
+		},
 		tabs: {
 			overview: { title: 'Yleiskatsaus', hint: 'Esittely & työtapa' },
 			projects: { title: 'Projektit & kuvat', hint: 'Valikoidut työt & galleria' },
@@ -127,18 +143,27 @@ export const UI_COPY = {
 				'Liian monta viestiä lyhyessä ajassa (raja: 2 viestiä / 3 min). Yritä hetken kuluttua uudelleen.',
 			saveFailed: 'Viestin tallennus epäonnistui juuri nyt. Voit lähettää sähköpostia suoraan.',
 			sendFailed:
-				'Viestin lähetys epäonnistui juuri nyt. Yritä uudelleen tai lähetä sähköpostia suoraan.'
+				'Viestin lähetys epäonnistui juuri nyt. Yritä uudelleen tai lähetä sähköpostia suoraan.',
+			privacySummary:
+				'Viestit ovat yksityisiä — vain minä luen ne vastatakseni sinulle, eikä tietoja jaeta muille.',
+			privacyLink: 'Tietosuojaseloste'
 		},
 		seo: {
 			projectsPrefix: 'Projektit & kuvat',
 			stackPrefix: 'Teknologiat',
 			contactPrefix: 'Viesti',
+			privacyPrefix: 'Tietosuojaseloste',
+			licensesPrefix: 'Avoimen lähdekoodin lisenssit',
 			projectsDescription: 'Valikoidut verkkosovellukset, integraatiot ja projektien kuvanäkymä.',
 			projectsFeaturingPrefix: 'Mukana',
 			stackDescription:
 				'Työkalut, kielet, pilvi-infrastruktuuri ja arkkitehtuurivalintojen perustelut.',
 			contactDescription:
-				'Lähetä suora viesti verkkokehityksestä, integraatioista tai omista projekteista.'
+				'Lähetä suora viesti verkkokehityksestä, integraatioista tai omista projekteista.',
+			privacyDescription:
+				'Miten henkilötietoja käsitellään sivustoa selatessa ja suoraa viestiä lähetettäessä.',
+			licensesDescription:
+				'Sivustolla käytettyjen fonttien, ikonien ja avoimen lähdekoodin kirjastojen lisenssitiedot.'
 		},
 		error: {
 			notFoundTitle: 'Sivua ei löytynyt',

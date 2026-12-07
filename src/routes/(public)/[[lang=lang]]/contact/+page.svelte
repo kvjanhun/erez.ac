@@ -5,7 +5,7 @@ import {
 	resetAltchaClientCache
 } from '$lib/client/altcha';
 import { resetNativeForm } from '$lib/client/forms';
-import { UI_COPY } from '$lib/i18n/ui';
+import { UI_COPY, localePath } from '$lib/i18n/ui';
 import {
 	CONTACT_MAX_LENGTH,
 	CONTACT_MIN_LENGTH,
@@ -199,6 +199,13 @@ function handleFieldInteraction() {
 					</span>
 				</button>
 			</div>
+
+			<p class="privacy-note">
+				{copy.contact.privacySummary}
+				<a href={localePath('/privacy', data.locale)} class="privacy-link">
+					{copy.contact.privacyLink}
+				</a>.
+			</p>
 		</form>
 	</div>
 </section>
@@ -295,5 +302,22 @@ function handleFieldInteraction() {
 		align-items: center;
 		gap: 1rem;
 		padding-block-start: 0.25rem;
+	}
+
+	.privacy-note {
+		font-size: 0.82rem;
+		line-height: 1.5;
+		color: var(--ink-muted);
+	}
+
+	.privacy-link {
+		color: var(--ink);
+		text-underline-offset: 3px;
+		text-decoration-thickness: 1px;
+		transition: color 0.14s ease;
+	}
+
+	.privacy-link:hover {
+		color: var(--accent-on-surface);
 	}
 </style>

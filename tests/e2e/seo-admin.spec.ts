@@ -41,7 +41,9 @@ test('SEO endpoints, per-route metadata, Open Graph, page-scoped JSON-LD, and se
 		{ path: '/', expectedLd: '"@type":"ProfilePage"', expectedH1: 'Konsta Janhunen' },
 		{ path: '/projects', expectedLd: '"@type":"CollectionPage"', expectedH1: /Selected work/i },
 		{ path: '/stack', expectedLd: '"@type":"WebPage"', expectedH1: /Tools I reach for/i },
-		{ path: '/contact', expectedLd: '"@type":"ContactPage"', expectedH1: /Reach me directly/i }
+		{ path: '/contact', expectedLd: '"@type":"ContactPage"', expectedH1: /Reach me directly/i },
+		{ path: '/privacy', expectedLd: '"@type":"WebPage"', expectedH1: 'Privacy Notice' },
+		{ path: '/licenses', expectedLd: '"@type":"WebPage"', expectedH1: 'Open-Source Licenses' }
 	];
 
 	for (const r of routes) {
@@ -523,6 +525,12 @@ test('CMS section visibility toggles hide links, return 404 on disabled routes/A
 	expect(overviewOnlySitemap).not.toContain('/contact');
 	expect(overviewOnlySitemap).not.toContain('/projects');
 	expect(overviewOnlySitemap).not.toContain('/stack');
+	expect(overviewOnlySitemap).toContain('/privacy');
+	expect(overviewOnlySitemap).toContain('/licenses');
+
+	// /privacy stays available when /contact is disabled and notes that the form is currently disabled
+	await page.goto('/privacy');
+	await expect(page.locator('main')).toContainText(/currently disabled/i);
 
 	// Overview-only layout stays clean and accessible on mobile & desktop
 	await page.setViewportSize({ width: 390, height: 844 });

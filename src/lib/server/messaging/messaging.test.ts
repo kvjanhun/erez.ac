@@ -155,7 +155,7 @@ describe('Telegram plain-text notifier', () => {
 
 	const sampleMessage: ContactMessage = {
 		id: 'msg-test-1',
-		name: '',
+		name: 'Ada Lovelace',
 		contact: '@ada_dev',
 		contactType: 'handle',
 		message: 'Hello <script>alert(1)</script> *bold*',
@@ -177,12 +177,15 @@ describe('Telegram plain-text notifier', () => {
 		}
 	});
 
-	it('formats plain-text alerts and sends without parse_mode or link previews', async () => {
+	it('formats PII-free plain-text alerts and sends without parse_mode or link previews', async () => {
 		const text = formatTelegramMessage(sampleMessage, 'https://erez.ac/admin/messages');
-		expect(text).toContain('From: (not provided)');
-		expect(text).toContain('Contact [handle]: @ada_dev');
+		expect(text).toContain('New message on erez.ac');
 		expect(text).toContain('Locale: FI');
 		expect(text).toContain('Inbox: https://erez.ac/admin/messages');
+		// Personal data must never leave Google Cloud EU via Telegram
+		expect(text).not.toContain('Ada Lovelace');
+		expect(text).not.toContain('@ada_dev');
+		expect(text).not.toContain('Hello <script>');
 
 		privateEnv.TELEGRAM_BOT_TOKEN = '123456:TEST-TOKEN';
 		privateEnv.TELEGRAM_CHAT_ID = '987654321';
@@ -201,15 +204,22 @@ describe('Telegram plain-text notifier', () => {
 		expect(body.chat_id).toBe('987654321');
 		expect(body.parse_mode).toBeUndefined();
 		expect(body.link_preview_options).toEqual({ is_disabled: true });
+		expect(String(body.text)).not.toContain('Ada Lovelace');
+		expect(String(body.text)).not.toContain('@ada_dev');
+		expect(String(body.text)).not.toContain('Hello <script>');
 	});
 
-	it('falls back to dev-log when unconfigured and handles Telegram API errors gracefully', async () => {
+	it('falls back to PII-free dev-log when unconfigured and handles Telegram API errors gracefully', async () => {
 		Reflect.deleteProperty(privateEnv, 'TELEGRAM_BOT_TOKEN');
 		Reflect.deleteProperty(privateEnv, 'TELEGRAM_CHAT_ID');
 		const infoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
 
 		const devRes = await notifyTelegram(sampleMessage, 'http://localhost:5180/admin/messages');
 		expect(devRes).toEqual({ delivered: true, mode: 'dev-log' });
+		const loggedPayload = JSON.stringify(infoSpy.mock.calls);
+		expect(loggedPayload).not.toContain('Ada Lovelace');
+		expect(loggedPayload).not.toContain('@ada_dev');
+		expect(loggedPayload).not.toContain('Hello <script>');
 		infoSpy.mockRestore();
 
 		privateEnv.TELEGRAM_BOT_TOKEN = '123456:SECRET';

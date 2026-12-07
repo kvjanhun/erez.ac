@@ -42,6 +42,10 @@ export function computeSitemapEntries(content: SiteContent): SitemapEntry[] {
 	if (sections.contact) {
 		entries.push({ path: '/contact', lastmod: content.profile.updatedAt });
 	}
+	entries.push(
+		{ path: '/privacy', lastmod: content.profile.updatedAt },
+		{ path: '/licenses', lastmod: content.profile.updatedAt }
+	);
 	return entries;
 }
 

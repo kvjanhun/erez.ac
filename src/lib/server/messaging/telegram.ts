@@ -10,28 +10,22 @@ export interface TelegramNotifyResult {
 }
 
 /**
- * Formats a plain-text Telegram notification (no `parse_mode`), making it
- * immune to Markdown/HTML formatting injection while Telegram still auto-links
- * valid emails and @handles natively.
+ * Formats a PII-free plain-text Telegram alert (no `parse_mode`, no link previews).
+ * Intentionally omits sender name, contact info, and message body so no personal
+ * data leaves Google Cloud EU infrastructure.
  */
 export function formatTelegramMessage(msg: ContactMessage, adminInboxUrl: string): string {
-	const sender = msg.name || '(not provided)';
 	const lines = [
 		'New message on erez.ac',
 		'',
-		`From: ${sender}`,
-		`Contact [${msg.contactType}]: ${msg.contact}`,
 		`Locale: ${msg.locale.toUpperCase()}`,
-		'',
-		msg.message,
-		'',
 		`Inbox: ${adminInboxUrl}`
 	];
 	return lines.join('\n');
 }
 
 /**
- * Sends a bounded-timeout Telegram Bot API ping after a message is persisted.
+ * Sends a bounded-timeout, PII-free Telegram Bot API ping after a message is persisted.
  * Always awaited on Cloud Run (never fire-and-forget); never leaks the bot token.
  */
 export async function notifyTelegram(
@@ -47,11 +41,8 @@ export async function notifyTelegram(
 		if (!cfg.isProd) {
 			console.info('[contact:telegram-dev-log]', {
 				id: msg.id,
-				name: msg.name || '(not provided)',
-				contactType: msg.contactType,
-				contact: msg.contact,
 				locale: msg.locale,
-				messagePreview: msg.message.slice(0, 120)
+				inbox: adminInboxUrl
 			});
 			return { delivered: true, mode: 'dev-log' };
 		}
