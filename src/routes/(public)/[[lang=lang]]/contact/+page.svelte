@@ -4,6 +4,7 @@ import {
 	prefetchAltchaChallenge,
 	resetAltchaClientCache
 } from '$lib/client/altcha';
+import { resetNativeForm } from '$lib/client/forms';
 import { UI_COPY } from '$lib/i18n/ui';
 import {
 	CONTACT_MAX_LENGTH,
@@ -38,6 +39,11 @@ const { form, errors, message, submitting, enhance } = superForm(data.form, {
 			cancel();
 		} finally {
 			verifying = false;
+		}
+	},
+	onUpdate: ({ form: updatedForm, result, formElement }) => {
+		if (result.type === 'success' && updatedForm.valid) {
+			resetNativeForm(formElement);
 		}
 	},
 	onError: () => {

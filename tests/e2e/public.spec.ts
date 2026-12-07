@@ -60,6 +60,60 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	await page.getByRole('button', { name: /Lähetä viesti/i }).click();
 	await expect(page.getByRole('status')).toContainText(/Viesti lähetetty/i);
 
+	// Successful submit resets native form interaction state so empty required fields do not show red :user-invalid borders
+	const nameInput = page.locator('#contact-sender-name');
+	const contactInput = page.locator('#contact-reply-channel');
+	const messageInput = page.locator('#contact-message-body');
+	await expect(contactInput).toHaveValue('');
+	await expect(messageInput).toHaveValue('');
+	await expect(page.locator('#msg-counter')).toHaveText('0 / 500');
+	await expect(contactInput).toHaveAttribute('aria-invalid', 'false');
+	await expect(messageInput).toHaveAttribute('aria-invalid', 'false');
+
+	const postSubmitState = await page.evaluate(() => {
+		const nameEl = document.querySelector<HTMLInputElement>('#contact-sender-name');
+		const contactEl = document.querySelector<HTMLInputElement>('#contact-reply-channel');
+		const messageEl = document.querySelector<HTMLTextAreaElement>('#contact-message-body');
+		if (!nameEl || !contactEl || !messageEl) return null;
+		return {
+			contactUserInvalid: contactEl.matches(':user-invalid'),
+			messageUserInvalid: messageEl.matches(':user-invalid'),
+			nameBorder: getComputedStyle(nameEl).borderTopColor,
+			contactBorder: getComputedStyle(contactEl).borderTopColor,
+			messageBorder: getComputedStyle(messageEl).borderTopColor
+		};
+	});
+	expect(postSubmitState).not.toBeNull();
+	expect(postSubmitState?.contactUserInvalid).toBe(false);
+	expect(postSubmitState?.messageUserInvalid).toBe(false);
+	expect(postSubmitState?.contactBorder).toBe(postSubmitState?.nameBorder);
+	expect(postSubmitState?.messageBorder).toBe(postSubmitState?.nameBorder);
+
+	// Focusing and blurring a reset required field without editing must keep it neutral
+	await contactInput.focus();
+	await contactInput.blur();
+	expect(await contactInput.evaluate((el) => el.matches(':user-invalid'))).toBe(false);
+
+	// Attempting to submit again while empty must still flag required fields via :user-invalid
+	await page.getByRole('button', { name: /Lähetä viesti/i }).click();
+	const emptySubmitState = await page.evaluate(() => {
+		const nameEl = document.querySelector<HTMLInputElement>('#contact-sender-name');
+		const contactEl = document.querySelector<HTMLInputElement>('#contact-reply-channel');
+		const messageEl = document.querySelector<HTMLTextAreaElement>('#contact-message-body');
+		if (!nameEl || !contactEl || !messageEl) return null;
+		return {
+			contactUserInvalid: contactEl.matches(':user-invalid'),
+			messageUserInvalid: messageEl.matches(':user-invalid'),
+			nameBorder: getComputedStyle(nameEl).borderTopColor,
+			contactBorder: getComputedStyle(contactEl).borderTopColor,
+			messageBorder: getComputedStyle(messageEl).borderTopColor
+		};
+	});
+	expect(emptySubmitState?.contactUserInvalid).toBe(true);
+	expect(emptySubmitState?.messageUserInvalid).toBe(true);
+	expect(emptySubmitState?.contactBorder).not.toBe(emptySubmitState?.nameBorder);
+	expect(emptySubmitState?.messageBorder).not.toBe(emptySubmitState?.nameBorder);
+
 	expect(errors).toEqual([]);
 });
 

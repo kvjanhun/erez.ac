@@ -1,5 +1,6 @@
 <script lang="ts">
 import { enhance as kitEnhance } from '$app/forms';
+import { resetNativeForm } from '$lib/client/forms';
 import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 import { createConfirmState } from '$lib/components/admin/confirm.svelte';
 import { superForm } from 'sveltekit-superforms';
@@ -16,6 +17,11 @@ let submitError = $state('');
 const { form, errors, message, submitting, enhance } = superForm(data.form, {
 	onSubmit() {
 		submitError = '';
+	},
+	onUpdate({ form: updatedForm, result, formElement }) {
+		if (result.type === 'success' && updatedForm.valid) {
+			resetNativeForm(formElement);
+		}
 	},
 	onError({ result }) {
 		submitError = result.error?.message || 'Could not upload photo. Please try again.';

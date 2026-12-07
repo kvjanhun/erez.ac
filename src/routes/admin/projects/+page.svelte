@@ -1,4 +1,5 @@
 <script lang="ts">
+import { resetNativeForm } from '$lib/client/forms';
 import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 import ProjectCardEditor from '$lib/components/admin/ProjectCardEditor.svelte';
 import { createConfirmState } from '$lib/components/admin/confirm.svelte';
@@ -16,6 +17,11 @@ const { form, errors, submitting, enhance } = superForm(data.createForm, {
 	id: 'new-project',
 	onSubmit() {
 		feedback = null;
+	},
+	onUpdate({ form: updatedForm, result, formElement }) {
+		if (result.type === 'success' && updatedForm.valid) {
+			resetNativeForm(formElement);
+		}
 	},
 	onUpdated({ form: f }) {
 		if (f.message) feedback = f.message;

@@ -1,5 +1,6 @@
 <script lang="ts">
 import { enhance as kitEnhance } from '$app/forms';
+import { resetNativeForm } from '$lib/client/forms';
 import type { StackGroupFormInput } from '$lib/schemas/forms';
 import { type SuperValidated, superForm } from 'sveltekit-superforms';
 import TrashIcon from '~icons/hugeicons/delete-02';
@@ -21,6 +22,11 @@ const { form, errors, allErrors, submitting, enhance } = superForm(groupForm, {
 	id: formId,
 	dataType: 'json',
 	resetForm: isNew,
+	onUpdate({ form: updatedForm, result, formElement }) {
+		if (isNew && result.type === 'success' && updatedForm.valid) {
+			resetNativeForm(formElement);
+		}
+	},
 	onUpdated({ form: f }) {
 		if (f.message) {
 			onFeedback(f.message);

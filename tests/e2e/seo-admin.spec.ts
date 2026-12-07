@@ -77,6 +77,14 @@ test('admin dev login can edit profile, preserve urlLabel, and keep drafts out o
 	await page.getByRole('button', { name: 'Create Project' }).click();
 	await expect(page.getByRole('status')).toContainText(/Unpublished Secret Project/i);
 
+	// Creating a project resets the create form without flagging empty required inputs as :user-invalid
+	const newProjectInvalid = await page.evaluate(() =>
+		['#new-id', '#new-title', '#new-en', '#new-fi'].some((sel) =>
+			Boolean(document.querySelector(sel)?.matches(':user-invalid'))
+		)
+	);
+	expect(newProjectInvalid).toBe(false);
+
 	// Public HTML and SvelteKit data payload must not contain the unpublished draft
 	const publicDataResp = await request.get('/projects/__data.json');
 	expect(publicDataResp.ok()).toBe(true);
@@ -135,6 +143,14 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	await page.getByLabel(/^Message/i).fill(xssPayload);
 	await page.getByRole('button', { name: /Send Message/i }).click();
 	await expect(page.getByRole('status')).toContainText(/Message sent/i);
+
+	// English contact form also clears :user-invalid borders after successful submit
+	const enPostSubmitInvalid = await page.evaluate(() =>
+		['#contact-reply-channel', '#contact-message-body'].some((sel) =>
+			Boolean(document.querySelector(sel)?.matches(':user-invalid'))
+		)
+	);
+	expect(enPostSubmitInvalid).toBe(false);
 
 	// Private contact messages must NEVER leak in public SvelteKit data payloads
 	const contactData = await (await request.get('/contact/__data.json')).text();
@@ -504,4 +520,29 @@ test('stack layer nested entry edits persist and duplicate entry names surface a
 		.click();
 	await expect(page.getByRole('alert')).toContainText(/unique name/i);
 	await expect(page.getByRole('status')).toHaveCount(0);
+
+	// Creating a new stack layer resets the create form without triggering :user-invalid borders
+	await page.locator('#new-stack-group-id').fill('observability-test');
+	await page.locator('#new-stack-group-cat-en').fill('Observability');
+	await page.locator('#new-stack-group-cat-fi').fill('Havainnoitavuus');
+	await page.locator('#new-stack-group-name-0').fill('OpenTelemetry');
+	await page.locator('#new-stack-group-tag-0').fill('Tracing');
+	await page.locator('#new-stack-group-note-en-0').fill('Structured telemetry.');
+	await page.locator('#new-stack-group-note-fi-0').fill('Rakenteinen telemetria.');
+	await page.getByRole('button', { name: /Create Layer/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Observability/i);
+
+	const newStackInvalid = await page.evaluate(() =>
+		[
+			'#new-stack-group-id',
+			'#new-stack-group-cat-en',
+			'#new-stack-group-cat-fi',
+			'#new-stack-group-name-0',
+			'#new-stack-group-tag-0',
+			'#new-stack-group-note-en-0',
+			'#new-stack-group-note-fi-0'
+		].some((sel) => Boolean(document.querySelector(sel)?.matches(':user-invalid')))
+	);
+	expect(newStackInvalid).toBe(false);
+	await expect(page.locator('#new-stack-group-id')).toHaveValue('');
 });
