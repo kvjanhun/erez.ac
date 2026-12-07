@@ -25,9 +25,11 @@ const updatedAt = $derived(
 		data.updatedAt
 );
 const savedBanner = $derived(
-	sectionFeedback?.saved ??
-		(actionForm && 'saved' in actionForm ? actionForm.saved : undefined) ??
-		$message?.saved
+	sectionFeedback?.error
+		? undefined
+		: (sectionFeedback?.saved ??
+				(actionForm && 'saved' in actionForm ? actionForm.saved : undefined) ??
+				$message?.saved)
 );
 const firstError = $derived(
 	sectionFeedback?.error ?? $message?.error ?? $allErrors[0]?.messages[0]

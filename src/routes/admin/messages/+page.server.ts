@@ -24,11 +24,7 @@ export const actions: Actions = {
 		requireAdmin(locals);
 		const fd = await request.formData();
 		const enabled = fd.get('contact') === 'on' || fd.get('contact') === 'true';
-		const existing = (await getFreshSiteContent()).profile;
-		await updateSectionVisibility({
-			...existing.sections,
-			contact: enabled
-		});
+		await updateSectionVisibility({ contact: enabled });
 		return {
 			saved: enabled
 				? 'Public /contact page enabled and restored to navigation and /sitemap.xml.'

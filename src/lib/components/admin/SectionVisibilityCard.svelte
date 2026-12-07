@@ -86,13 +86,27 @@ function handleToggle() {
 		use:enhance={() => {
 			saving = true;
 			return async ({ result, update }) => {
-				if (pendingSubmit) {
+				if (pendingSubmit && formEl) {
 					pendingSubmit = false;
-					formEl?.requestSubmit();
+					formEl.requestSubmit();
 					return;
 				}
-				saving = false;
-				await update({ reset: false });
+
+				let requeued = false;
+				try {
+					await update({ reset: false });
+				} finally {
+					if (pendingSubmit && formEl) {
+						pendingSubmit = false;
+						requeued = true;
+						formEl.requestSubmit();
+					} else {
+						saving = false;
+					}
+				}
+
+				if (requeued) return;
+
 				if (result.type === 'success' && result.data) {
 					onFeedback(result.data as SectionFeedback);
 				} else if (result.type === 'failure') {

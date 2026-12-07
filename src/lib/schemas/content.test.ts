@@ -8,7 +8,12 @@ import {
 	siteContentSchema
 } from './content';
 import legacyProdV1 from './fixtures/legacy-prod-v1.json';
-import { profileFormSchema, profileToFormData } from './forms';
+import {
+	profileFormSchema,
+	profileToFormData,
+	stackGroupFormSchema,
+	stackGroupToFormData
+} from './forms';
 
 describe('content & contact Zod schemas', () => {
 	it('validates the default seed site content cleanly', () => {
@@ -127,6 +132,33 @@ describe('content & contact Zod schemas', () => {
 			highlights: formData.highlights.map((h) => ({ ...h, id: 'same-key' }))
 		};
 		const res = profileFormSchema.safeParse(duplicate);
+		expect(res.success).toBe(false);
+	});
+
+	it('requires unique entry names (case-insensitively) within a stack layer in stackGroupFormSchema', () => {
+		const defaults = createDefaultContent();
+		const group = defaults.stack[0];
+		expect(group).toBeDefined();
+		if (!group) return;
+
+		const formData = stackGroupToFormData(group);
+		expect(stackGroupFormSchema.safeParse(formData).success).toBe(true);
+
+		const firstEntry = formData.entries[0];
+		expect(firstEntry).toBeDefined();
+		if (!firstEntry) return;
+
+		const duplicate = {
+			...formData,
+			entries: [
+				firstEntry,
+				{
+					...firstEntry,
+					name: firstEntry.name.toLowerCase()
+				}
+			]
+		};
+		const res = stackGroupFormSchema.safeParse(duplicate);
 		expect(res.success).toBe(false);
 	});
 });

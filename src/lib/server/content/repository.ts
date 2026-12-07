@@ -30,6 +30,7 @@ const CACHE_TTL_MS = 60_000;
 let storeSingleton: ContentStore | null = null;
 let cachedContent: { data: SiteContent; expiresAt: number } | null = null;
 let inflightLoad: Promise<SiteContent> | null = null;
+let cacheGeneration = 0;
 
 export function getContentStore(): ContentStore {
 	if (storeSingleton) return storeSingleton;
@@ -41,14 +42,24 @@ export function getContentStore(): ContentStore {
 	return storeSingleton;
 }
 
+/** Test hook to inject a deterministic ContentStore without touching env or disk. */
+export function setContentStoreForTests(store: ContentStore | null): void {
+	storeSingleton = store;
+	invalidateContentCache();
+}
+
 export function invalidateContentCache(): void {
+	cacheGeneration += 1;
 	cachedContent = null;
 	inflightLoad = null;
 }
 
 export async function getFreshSiteContent(): Promise<SiteContent> {
+	const generation = cacheGeneration;
 	const data = await getContentStore().getSiteContent();
-	cachedContent = { data, expiresAt: Date.now() + CACHE_TTL_MS };
+	if (generation === cacheGeneration) {
+		cachedContent = { data, expiresAt: Date.now() + CACHE_TTL_MS };
+	}
 	return data;
 }
 
@@ -58,15 +69,21 @@ export async function getCachedSiteContent(): Promise<SiteContent> {
 		return cachedContent.data;
 	}
 	if (!inflightLoad) {
-		inflightLoad = getContentStore()
+		const generation = cacheGeneration;
+		const loadPromise = getContentStore()
 			.getSiteContent()
 			.then((data) => {
-				cachedContent = { data, expiresAt: Date.now() + CACHE_TTL_MS };
+				if (generation === cacheGeneration) {
+					cachedContent = { data, expiresAt: Date.now() + CACHE_TTL_MS };
+				}
 				return data;
 			})
 			.finally(() => {
-				inflightLoad = null;
+				if (inflightLoad === loadPromise) {
+					inflightLoad = null;
+				}
 			});
+		inflightLoad = loadPromise;
 	}
 	return inflightLoad;
 }

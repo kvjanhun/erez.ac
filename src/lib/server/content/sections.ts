@@ -11,10 +11,13 @@ import {
 import { notifySearchEngines } from '$lib/server/seo/indexnow';
 
 export async function updateSectionVisibility(
-	nextSections: SectionVisibility
+	nextSections: Partial<SectionVisibility>
 ): Promise<{ updatedAt: string; sections: SectionVisibility }> {
 	const existing = (await getFreshSiteContent()).profile;
-	const parsedSections = sectionVisibilitySchema.parse(nextSections);
+	const parsedSections = sectionVisibilitySchema.parse({
+		...existing.sections,
+		...nextSections
+	});
 	const updatedAt = new Date().toISOString();
 
 	const validated = profileSchema.parse({

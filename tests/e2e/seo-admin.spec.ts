@@ -233,6 +233,8 @@ test('CMS section visibility toggles hide links, return 404 on disabled routes/A
 
 	await page.goto('/admin/projects');
 	await expect(page.getByRole('note')).toContainText(/currently hidden/i);
+	await page.goto('/admin/gallery');
+	await expect(page.getByRole('note')).toContainText(/currently hidden/i);
 	await page.goto('/admin/stack');
 	await expect(page.getByRole('note')).toContainText(/currently hidden/i);
 
@@ -287,19 +289,30 @@ test('CMS section visibility toggles hide links, return 404 on disabled routes/A
 	await inboxContactSwitch.click();
 	await expect(page.getByRole('status')).toContainText(/Public \/contact page hidden/i);
 
-	// Disabled /contact blocks GET, POST, and /api/altcha with 404 and removes it from sitemap & left pane
-	expect((await request.get('/contact')).status()).toBe(404);
-	expect((await request.get('/fi/contact')).status()).toBe(404);
-	expect((await request.get('/api/altcha')).status()).toBe(404);
-	const disabledPost = await request.post('/contact', {
-		headers: {
-			accept: 'text/html',
-			origin: 'http://127.0.0.1:4173',
-			'sec-fetch-site': 'same-origin'
-		},
-		form: { contact: 'spam@example.com', message: 'Should fail with 404' }
-	});
-	expect(disabledPost.status()).toBe(404);
+	// Disabled /contact blocks GET, __data.json, POST (EN & FI), and /api/altcha with 404
+	for (const hiddenContactPath of [
+		'/contact',
+		'/fi/contact',
+		'/contact/__data.json',
+		'/fi/contact/__data.json',
+		'/api/altcha'
+	]) {
+		expect(
+			(await request.get(hiddenContactPath)).status(),
+			`expected 404 on ${hiddenContactPath}`
+		).toBe(404);
+	}
+	for (const contactPostPath of ['/contact', '/fi/contact']) {
+		const disabledPost = await request.post(contactPostPath, {
+			headers: {
+				accept: 'text/html',
+				origin: 'http://127.0.0.1:4173',
+				'sec-fetch-site': 'same-origin'
+			},
+			form: { contact: 'spam@example.com', message: 'Should fail with 404' }
+		});
+		expect(disabledPost.status(), `expected 404 on POST ${contactPostPath}`).toBe(404);
+	}
 
 	const overviewOnlySitemap = await (await request.get('/sitemap.xml')).text();
 	expect(overviewOnlySitemap).not.toContain('/contact');
@@ -397,8 +410,98 @@ test('overview highlight edits and additions persist across reload without touch
 	await expect(page.locator('#hl-id-2')).toHaveValue('cloud-ops');
 	await expect(page.locator('#hl-ten-2')).toHaveValue('Cloud Delivery');
 
-	// Duplicate highlight key surfaces a clear validation error banner
+	// Duplicate highlight key surfaces a clear validation error banner without stale success banner
 	await page.locator('#hl-id-2').fill('fullstack');
 	await page.getByRole('button', { name: /Publish Profile Changes/i }).click();
 	await expect(page.getByRole('alert')).toContainText(/unique key/i);
+	await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('rapid section visibility toggles during delayed invalidateAll do not snap back or undo prior toggles', async ({
+	page
+}) => {
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	const projectsSwitch = page.getByRole('switch', { name: /Projects & Images/i });
+	const stackSwitch = page.getByRole('switch', { name: /Tech Stack/i });
+
+	// Hold the first /admin/__data.json refresh open so we can toggle a second switch mid-update()
+	let firstInvalidateHit!: () => void;
+	const firstInvalidateStarted = new Promise<void>((resolve) => {
+		firstInvalidateHit = resolve;
+	});
+	let releaseFirstInvalidate!: () => void;
+	const firstInvalidateRelease = new Promise<void>((resolve) => {
+		releaseFirstInvalidate = resolve;
+	});
+	let interceptedFirst = false;
+
+	await page.route('**/admin/__data.json*', async (route) => {
+		if (!interceptedFirst) {
+			interceptedFirst = true;
+			firstInvalidateHit();
+			await firstInvalidateRelease;
+		}
+		await route.continue();
+	});
+
+	await projectsSwitch.click();
+	await firstInvalidateStarted;
+
+	// While update() is still in flight, Projects must remain unchecked (no snap-back)
+	await expect(projectsSwitch).not.toBeChecked();
+
+	// Toggle Tech Stack mid-invalidateAll(), then release the held refresh
+	await stackSwitch.click();
+	await expect(stackSwitch).not.toBeChecked();
+	releaseFirstInvalidate();
+
+	await expect(page.getByRole('status')).toContainText(/hidden: Projects & Images, Tech Stack/i);
+	await page.unroute('**/admin/__data.json*');
+
+	// Reload /admin to verify BOTH toggles persisted cleanly on the server
+	await page.reload();
+	await expect(projectsSwitch).not.toBeChecked();
+	await expect(stackSwitch).not.toBeChecked();
+
+	// Restore sections to visible for clean state
+	await projectsSwitch.click();
+	await expect(page.getByRole('status')).toContainText(/hidden: Tech Stack/i);
+	await stackSwitch.click();
+	await expect(page.getByRole('status')).toContainText(/All public sections are visible/i);
+});
+
+test('stack layer nested entry edits persist and duplicate entry names surface an alert banner', async ({
+	page
+}) => {
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	await page.goto('/admin/stack');
+
+	// Edit ONLY a nested stack entry field without touching top-level category/icon/order
+	await page.locator('#interface-note-en-0').fill('Updated SSR framework note.');
+	await page
+		.locator('article.card')
+		.first()
+		.getByRole('button', { name: /Save Layer/i })
+		.click();
+	await expect(page.getByRole('status')).toContainText(/Saved stack group/i);
+
+	await page.reload();
+	await expect(page.locator('#interface-note-en-0')).toHaveValue('Updated SSR framework note.');
+
+	// Duplicate entry name (case-insensitive) surfaces a validation error banner without stale success banner
+	const existingName = await page.locator('#interface-name-0').inputValue();
+	await page.locator('#interface-name-1').fill(existingName.toLowerCase());
+	await page
+		.locator('article.card')
+		.first()
+		.getByRole('button', { name: /Save Layer/i })
+		.click();
+	await expect(page.getByRole('alert')).toContainText(/unique name/i);
+	await expect(page.getByRole('status')).toHaveCount(0);
 });

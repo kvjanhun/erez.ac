@@ -119,7 +119,14 @@ export const stackGroupFormSchema = z.object({
 	id: stackGroupSchema.shape.id,
 	icon: stackGroupSchema.shape.icon,
 	category: localizedTextSchema,
-	entries: z.array(stackEntrySchema).min(1, 'Add at least one tool entry').max(10),
+	entries: z
+		.array(stackEntrySchema)
+		.min(1, 'Add at least one tool entry')
+		.max(10)
+		.refine(
+			(items) => new Set(items.map((item) => item.name.toLowerCase())).size === items.length,
+			'Each tool entry in a layer must have a unique name'
+		),
 	sortOrder: z.coerce.number().int().min(0).default(0)
 });
 export type StackGroupFormInput = z.infer<typeof stackGroupFormSchema>;

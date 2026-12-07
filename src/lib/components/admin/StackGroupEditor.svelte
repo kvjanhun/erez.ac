@@ -17,12 +17,18 @@ interface Props {
 const { groupForm, formId, isNew = false, confirmAction, onFeedback }: Props = $props();
 
 // svelte-ignore state_referenced_locally
-const { form, errors, submitting, enhance } = superForm(groupForm, {
+const { form, errors, allErrors, submitting, enhance } = superForm(groupForm, {
 	id: formId,
 	dataType: 'json',
 	resetForm: isNew,
 	onUpdated({ form: f }) {
-		if (f.message) onFeedback(f.message);
+		if (f.message) {
+			onFeedback(f.message);
+		} else if (!f.valid) {
+			onFeedback({
+				error: $allErrors[0]?.messages[0] ?? 'Please check the form fields and try again.'
+			});
+		}
 	}
 });
 

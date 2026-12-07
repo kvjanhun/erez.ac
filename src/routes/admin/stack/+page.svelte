@@ -10,7 +10,9 @@ const confirm = createConfirmState();
 let feedback = $state<App.Superforms.Message | null>(null);
 
 const savedText = $derived(
-	feedback?.saved ?? (actionForm && 'saved' in actionForm ? actionForm.saved : undefined)
+	feedback?.error
+		? undefined
+		: (feedback?.saved ?? (actionForm && 'saved' in actionForm ? actionForm.saved : undefined))
 );
 const errorText = $derived(
 	feedback?.error ?? (actionForm && 'error' in actionForm ? actionForm.error : undefined)

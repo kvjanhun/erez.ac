@@ -34,13 +34,21 @@ function handleToggle() {
 	use:enhance={() => {
 		saving = true;
 		return async ({ update }) => {
-			if (pendingToggle) {
+			if (pendingToggle && formEl) {
 				pendingToggle = false;
-				formEl?.requestSubmit();
+				formEl.requestSubmit();
 				return;
 			}
-			saving = false;
-			await update({ reset: false });
+			try {
+				await update({ reset: false });
+			} finally {
+				if (pendingToggle && formEl) {
+					pendingToggle = false;
+					formEl.requestSubmit();
+				} else {
+					saving = false;
+				}
+			}
 		};
 	}}
 >
