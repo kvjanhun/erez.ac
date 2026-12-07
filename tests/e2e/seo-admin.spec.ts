@@ -532,11 +532,14 @@ test('CMS section visibility toggles hide links, return 404 on disabled routes/A
 	await page.goto('/privacy');
 	await expect(page.locator('main')).toContainText(/currently disabled/i);
 
-	// Overview-only layout stays clean and accessible on mobile & desktop
+	// Overview-only layout stays clean and accessible on mobile & desktop, keeping Privacy & Licenses visible
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/');
 	await expect(nav.getByRole('link')).toHaveCount(1);
 	await expect(page.locator('.quick-jump')).toHaveCount(0);
+	const overviewMeta = page.locator('main .overview-meta');
+	await expect(overviewMeta.getByRole('link', { name: 'Privacy' })).toBeVisible();
+	await expect(overviewMeta.getByRole('link', { name: 'Licenses' })).toBeVisible();
 	const mobileAxe = await new AxeBuilder({ page })
 		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 		.analyze();

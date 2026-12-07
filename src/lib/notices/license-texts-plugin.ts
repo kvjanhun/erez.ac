@@ -1,9 +1,23 @@
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 
 const VIRTUAL_ID = 'virtual:open-source-license-texts';
 const RESOLVED_VIRTUAL_ID = `\0${VIRTUAL_ID}`;
+
+// Canonical SPDX ISC license text (attributed ISC packages `ts-deepmerge` and
+// `memoize-weak` declare `"license": "ISC"` in package.json without shipping a LICENSE file).
+const ISC_LICENSE_TEXT = `Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.`;
 
 function normalizeNewlines(text: string): string {
 	return text.replace(/\r\n/g, '\n').trim();
@@ -29,37 +43,6 @@ function readApacheText(rootDir: string): string {
 	return normalized.slice(0, endIdx + endMarker.length).trim();
 }
 
-function readIscText(rootDir: string): string {
-	const pnpmDir = resolve(rootDir, 'node_modules/.pnpm');
-	if (!existsSync(pnpmDir)) {
-		throw new Error('Cannot resolve ISC license text: node_modules/.pnpm not found.');
-	}
-
-	const entries = readdirSync(pnpmDir).sort();
-	for (const entry of entries) {
-		const nmDir = join(pnpmDir, entry, 'node_modules');
-		if (!existsSync(nmDir)) continue;
-		for (const item of readdirSync(nmDir)) {
-			if (item.startsWith('@')) continue;
-			const pkgDir = join(nmDir, item);
-			const pkgPath = join(pkgDir, 'package.json');
-			if (!existsSync(pkgPath)) continue;
-			const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { license?: string };
-			if (pkg.license !== 'ISC') continue;
-			const licFile = readdirSync(pkgDir).find((f) => /^licen[cs]e/i.test(f));
-			if (!licFile) continue;
-			const raw = normalizeNewlines(readFileSync(join(pkgDir, licFile), 'utf8'));
-			const marker = 'Permission to use, copy, modify';
-			const idx = raw.indexOf(marker);
-			if (idx !== -1) {
-				return raw.slice(idx).trim();
-			}
-		}
-	}
-
-	throw new Error('Could not find an ISC LICENSE file in node_modules.');
-}
-
 function loadAllLicenseTexts(
 	rootDir: string
 ): Record<'OFL-1.1' | 'MIT' | 'ISC' | 'Apache-2.0', string> {
@@ -73,7 +56,7 @@ function loadAllLicenseTexts(
 			oflFile
 		),
 		MIT: sliceFromMarker(readFileSync(mitFile, 'utf8'), 'Permission is hereby granted', mitFile),
-		ISC: readIscText(rootDir),
+		ISC: ISC_LICENSE_TEXT,
 		'Apache-2.0': readApacheText(rootDir)
 	};
 }
