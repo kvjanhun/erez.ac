@@ -39,8 +39,8 @@ Pushing to `main` triggers `.github/workflows/deploy.yml`, which re-runs all ver
 - `GCS_MEDIA_BUCKET` (configure Uniform Bucket-Level Access with `allUsers: roles/storage.objectViewer` for public images)
 
 ### Optional GitHub Repository Variables
-- `PUBLIC_SITE_URL` (leave empty on initial bootstrap to derive the live `https://*.run.app` URI automatically; later lock to the `*.run.app` URI or `https://erez.ac` when ready)
-- `NOINDEX_SITE` (set to `true` while live on `*.run.app` before attaching `erez.ac` so search engines do not index the temporary Cloud Run URL; unset once `erez.ac` is attached)
+- `PUBLIC_SITE_URL` (leave empty on initial bootstrap to derive the live `https://*.run.app` URI automatically; later lock to `https://erez.ac` when attaching the custom domain. **Important:** `.github/workflows/deploy.yml` also binds SvelteKit's `ORIGIN` to `PUBLIC_SITE_URL`, so when migrating from `*.run.app` to `https://erez.ac`, update `PUBLIC_SITE_URL=https://erez.ac`, add `https://erez.ac/admin/auth/callback` to Google OAuth Authorized Redirect URIs, and redeploy—otherwise `POST` forms on `erez.ac` will return `403 Cross-site POST form submissions are forbidden`.)
+- `NOINDEX_SITE` (set to `true` while live on `*.run.app` before attaching `erez.ac` so search engines do not index the temporary Cloud Run URL; unset or set to `false` once `erez.ac` is attached)
 - `GCP_RUNTIME_SERVICE_ACCOUNT` (recommended: least-privilege Cloud Run runtime service account with Firestore User, Storage Object Admin on `GCS_MEDIA_BUCKET`, and Secret Manager Secret Accessor)
 - `GOOGLE_OAUTH_ENABLED` (set to `true` once `erez-google-oauth-client-id` and `erez-google-oauth-client-secret` exist in Secret Manager)
 - `TELEGRAM_ENABLED` (set to `true` once `erez-telegram-bot-token` and `erez-telegram-chat-id` exist in Secret Manager for instant contact message alerts)

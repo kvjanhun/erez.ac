@@ -14,13 +14,23 @@ let feedback = $state<App.Superforms.Message | null>(null);
 // svelte-ignore state_referenced_locally
 const { form, errors, submitting, enhance } = superForm(data.createForm, {
 	id: 'new-project',
+	onSubmit() {
+		feedback = null;
+	},
 	onUpdated({ form: f }) {
 		if (f.message) feedback = f.message;
+	},
+	onError({ result }) {
+		feedback = {
+			error: result.error?.message || 'Could not create project. Please try again.'
+		};
 	}
 });
 
 const savedText = $derived(
-	feedback?.saved ?? (actionForm && 'saved' in actionForm ? actionForm.saved : undefined)
+	feedback?.error
+		? undefined
+		: (feedback?.saved ?? (actionForm && 'saved' in actionForm ? actionForm.saved : undefined))
 );
 const errorText = $derived(
 	feedback?.error ?? (actionForm && 'error' in actionForm ? actionForm.error : undefined)

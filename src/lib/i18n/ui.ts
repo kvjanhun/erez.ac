@@ -60,7 +60,8 @@ export const UI_COPY = {
 			verifyFailed: 'Verification failed—please try submitting again.',
 			rateLimited:
 				'Too many messages sent recently (limit: 2 per 3 minutes). Please try again shortly.',
-			saveFailed: 'Could not save your message right now. Please try emailing directly.'
+			saveFailed: 'Could not save your message right now. Please try emailing directly.',
+			sendFailed: 'Could not send your message right now. Please try again or email directly.'
 		},
 		seo: {
 			projectsPrefix: 'Projects & Visuals',
@@ -112,7 +113,9 @@ export const UI_COPY = {
 			verifyFailed: 'Varmistus epäonnistui — yritä lähettää uudelleen.',
 			rateLimited:
 				'Liian monta viestiä lyhyessä ajassa (raja: 2 viestiä / 3 min). Yritä hetken kuluttua uudelleen.',
-			saveFailed: 'Viestin tallennus epäonnistui juuri nyt. Voit lähettää sähköpostia suoraan.'
+			saveFailed: 'Viestin tallennus epäonnistui juuri nyt. Voit lähettää sähköpostia suoraan.',
+			sendFailed:
+				'Viestin lähetys epäonnistui juuri nyt. Yritä uudelleen tai lähetä sähköpostia suoraan.'
 		},
 		seo: {
 			projectsPrefix: 'Projektit & kuvat',

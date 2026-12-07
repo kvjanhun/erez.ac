@@ -2,6 +2,7 @@ import { getSectionForPath } from '$lib/sections';
 import { getAdminSessionFromCookies } from '$lib/server/auth/session';
 import { getCachedSiteContent } from '$lib/server/content/repository';
 import { getConfig } from '$lib/server/env';
+import { evaluateHostPolicy } from '$lib/server/host';
 import { type Handle, redirect } from '@sveltejs/kit';
 
 const PUBLIC_ADMIN_PATHS = ['/admin/login', '/admin/auth/google', '/admin/auth/callback'];
@@ -11,6 +12,21 @@ function isPublicAdminPath(pathname: string): boolean {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
+	const cfg = getConfig();
+	const hostPolicy = evaluateHostPolicy(event.request, event.url, cfg);
+	if (hostPolicy.redirectLocation) {
+		const headers = new Headers({
+			location: hostPolicy.redirectLocation,
+			'x-content-type-options': 'nosniff',
+			'referrer-policy': 'strict-origin-when-cross-origin',
+			'strict-transport-security': 'max-age=31536000; includeSubDomains'
+		});
+		if (hostPolicy.redirectStatus === 301) {
+			headers.set('cache-control', 'public, max-age=3600');
+		}
+		return new Response(null, { status: hostPolicy.redirectStatus, headers });
+	}
+
 	event.locals.admin = getAdminSessionFromCookies(event.cookies);
 
 	const { pathname } = event.url;
@@ -48,12 +64,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	response.headers.set('x-frame-options', 'SAMEORIGIN');
 	response.headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
 
-	const cfg = getConfig();
 	if (cfg.isProd) {
 		response.headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
 	}
 
-	if (cfg.noindexSite || pathname.startsWith('/admin')) {
+	if (cfg.noindexSite || hostPolicy.isNonCanonicalHost || pathname.startsWith('/admin')) {
 		response.headers.set('x-robots-tag', 'noindex, nofollow');
 	}
 

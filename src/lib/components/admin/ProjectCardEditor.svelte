@@ -22,6 +22,11 @@ const { form, errors, submitting, enhance } = superForm(projectForm, {
 	resetForm: false,
 	onUpdated({ form: f }) {
 		if (f.message) onFeedback(f.message);
+	},
+	onError({ result }) {
+		onFeedback({
+			error: result.error?.message || 'Could not save project. Please try again.'
+		});
 	}
 });
 </script>

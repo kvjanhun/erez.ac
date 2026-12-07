@@ -215,6 +215,61 @@ test('contact form removes email boxes/third-party text and places char counter 
 	}
 });
 
+test('contact form handles unexpected 403/server errors cleanly without unhandled rejections or stuck submit state', async ({
+	page
+}) => {
+	const pageErrors: string[] = [];
+	page.on('pageerror', (err) => pageErrors.push(err.message));
+
+	const submittedAltchaPayloads: string[] = [];
+	await page.route('**/contact', async (route) => {
+		if (route.request().method() !== 'POST') {
+			await route.continue();
+			return;
+		}
+		const body = new URLSearchParams(route.request().postData() ?? '');
+		submittedAltchaPayloads.push(body.get('altcha') ?? '');
+		await route.fulfill({
+			status: 403,
+			contentType: 'application/json',
+			body: JSON.stringify({ message: 'Cross-site POST form submissions are forbidden' })
+		});
+	});
+
+	await page.goto('/contact');
+	await page.getByLabel(/How to reach you/i).fill('visitor@example.com');
+	await page.getByLabel(/^Message/i).fill('Checking error resilience when origin mismatches.');
+
+	const submitBtn = page.getByRole('button', { name: /Send Message/i });
+	await submitBtn.click();
+
+	await expect(page.getByRole('alert')).toContainText(/Could not send your message right now/i);
+	await expect(submitBtn).toBeEnabled();
+	await expect(page.getByLabel(/How to reach you/i)).toHaveValue('visitor@example.com');
+	await expect(page.getByLabel(/^Message/i)).toHaveValue(
+		'Checking error resilience when origin mismatches.'
+	);
+
+	// Retrying solves a fresh ALTCHA challenge instead of reusing a stale payload
+	await submitBtn.click();
+	await expect(page.getByRole('alert')).toContainText(/Could not send your message right now/i);
+	await expect(submitBtn).toBeEnabled();
+	expect(submittedAltchaPayloads).toHaveLength(2);
+	expect(submittedAltchaPayloads[0]).toBeTruthy();
+	expect(submittedAltchaPayloads[1]).toBeTruthy();
+	expect(submittedAltchaPayloads[1]).not.toBe(submittedAltchaPayloads[0]);
+
+	// Finnish locale surfaces localized fallback alert cleanly
+	await page.goto('/fi/contact');
+	await page.getByLabel(/Yhteystietosi/).fill('@fi_visitor');
+	await page.getByLabel(/Viesti/).fill('Testataan virhetilanteen käsittelyä.');
+	await page.getByRole('button', { name: /Lähetä viesti/i }).click();
+	await expect(page.getByRole('alert')).toContainText(/Viestin lähetys epäonnistui juuri nyt/i);
+	await expect(page.getByRole('button', { name: /Lähetä viesti/i })).toBeEnabled();
+
+	expect(pageErrors).toEqual([]);
+});
+
 test('all right-pane views and admin panel share a uniform surface language in light and dark modes', async ({
 	page
 }) => {

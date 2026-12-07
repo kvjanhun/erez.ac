@@ -10,15 +10,27 @@ import type { ActionData, PageData } from './$types';
 
 const { data, form: actionForm }: { data: PageData; form: ActionData } = $props();
 const confirm = createConfirmState();
+let submitError = $state('');
 
 // svelte-ignore state_referenced_locally
-const { form, errors, message, submitting, enhance } = superForm(data.form);
+const { form, errors, message, submitting, enhance } = superForm(data.form, {
+	onSubmit() {
+		submitError = '';
+	},
+	onError({ result }) {
+		submitError = result.error?.message || 'Could not upload photo. Please try again.';
+	}
+});
 
 const savedText = $derived(
-	$message?.saved ?? (actionForm && 'saved' in actionForm ? actionForm.saved : undefined)
+	submitError
+		? undefined
+		: ($message?.saved ?? (actionForm && 'saved' in actionForm ? actionForm.saved : undefined))
 );
 const errorText = $derived(
-	$message?.error ?? (actionForm && 'error' in actionForm ? actionForm.error : undefined)
+	submitError ||
+		$message?.error ||
+		(actionForm && 'error' in actionForm ? actionForm.error : undefined)
 );
 </script>
 

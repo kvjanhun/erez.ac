@@ -39,6 +39,10 @@ const { form, errors, message, submitting, enhance } = superForm(data.form, {
 		} finally {
 			verifying = false;
 		}
+	},
+	onError: () => {
+		resetAltchaClientCache();
+		clientError = copy.contact.sendFailed;
 	}
 });
 

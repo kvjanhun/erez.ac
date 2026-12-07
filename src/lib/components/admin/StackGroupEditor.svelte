@@ -29,6 +29,11 @@ const { form, errors, allErrors, submitting, enhance } = superForm(groupForm, {
 				error: $allErrors[0]?.messages[0] ?? 'Please check the form fields and try again.'
 			});
 		}
+	},
+	onError({ result }) {
+		onFeedback({
+			error: result.error?.message || 'Could not save stack layer. Please try again.'
+		});
 	}
 });
 

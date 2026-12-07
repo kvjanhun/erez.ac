@@ -15,6 +15,11 @@ const { form, allErrors, message, submitting, enhance } = superForm(data.form, {
 	resetForm: false,
 	onSubmit() {
 		sectionFeedback = null;
+	},
+	onError({ result }) {
+		sectionFeedback = {
+			error: result.error?.message || 'Could not save profile changes. Please try again.'
+		};
 	}
 });
 
