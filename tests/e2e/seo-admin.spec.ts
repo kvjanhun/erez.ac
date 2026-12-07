@@ -138,9 +138,81 @@ test('custom 404 error page is branded, bilingual, noindex, and passes WCAG A/AA
 
 		// Primary action returns cleanly to the matching locale overview
 		await page.setViewportSize({ width: 1280, height: 800 });
+		const linkStylesBefore = await page.locator('.error-card a').evaluateAll((els) =>
+			els.map((el) => {
+				const r = el.getBoundingClientRect();
+				const cs = getComputedStyle(el);
+				return {
+					w: Math.round(r.width * 10) / 10,
+					h: Math.round(r.height * 10) / 10,
+					fontSize: cs.fontSize,
+					fontSizeAdjust: cs.fontSizeAdjust
+				};
+			})
+		);
+		for (const item of linkStylesBefore) {
+			expect(item.fontSizeAdjust).toBe('none');
+		}
+		await page.locator('.error-actions a.btn-solid').hover();
+		await page.locator('.error-actions a.btn-ghost').hover();
+		const linkStylesAfter = await page.locator('.error-card a').evaluateAll((els) =>
+			els.map((el) => {
+				const r = el.getBoundingClientRect();
+				const cs = getComputedStyle(el);
+				return {
+					w: Math.round(r.width * 10) / 10,
+					h: Math.round(r.height * 10) / 10,
+					fontSize: cs.fontSize,
+					fontSizeAdjust: cs.fontSizeAdjust
+				};
+			})
+		);
+		expect(linkStylesAfter).toEqual(linkStylesBefore);
+
 		await page.locator('.error-actions a.btn-solid').click();
 		await expect(page).toHaveURL(new RegExp(`${tc.homeHref === '/' ? '/$' : '/fi$'}`));
 	}
+});
+
+test('admin top-bar links keep stable font metrics and geometry on hover (Safari font-size-adjust regression)', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	const bodyFontSizeAdjust = await page.evaluate(
+		() => getComputedStyle(document.body).fontSizeAdjust
+	);
+	expect(bodyFontSizeAdjust).toBe('none');
+
+	const measureLinks = () =>
+		page.locator('.admin-bar .bar-link').evaluateAll((els) =>
+			els.map((el) => {
+				const r = el.getBoundingClientRect();
+				const cs = getComputedStyle(el);
+				return {
+					x: Math.round(r.x * 10) / 10,
+					y: Math.round(r.y * 10) / 10,
+					w: Math.round(r.width * 10) / 10,
+					h: Math.round(r.height * 10) / 10,
+					fontSize: cs.fontSize,
+					fontSizeAdjust: cs.fontSizeAdjust
+				};
+			})
+		);
+
+	const before = await measureLinks();
+	expect(before.length).toBeGreaterThanOrEqual(6);
+	for (const item of before) {
+		expect(item.fontSizeAdjust).toBe('none');
+	}
+
+	await page.locator('.bar-nav a[href="/admin/projects"]').hover();
+	expect(await measureLinks()).toEqual(before);
+	await page.locator('.bar-right a[href="/"]').hover();
+	expect(await measureLinks()).toEqual(before);
 });
 
 test('unauthenticated /admin and /admin/messages redirect to login, block indexing, and hide admin email', async ({

@@ -13,7 +13,7 @@ This repository is **agent-first, human-curated**, with no staging environment: 
 ## Design System (Source of Truth: `src/lib/styles/tokens.css` & `base.css`)
 - **Layout:** 1:3 sticky left identity/selector anchor (`LeftAnchor.svelte`) + 2:3 dynamic right stage. No top navigation bar.
 - **Color Combo:** **Slate & Terracotta** in light mode, **Obsidian & Amber** in dark mode, driven via CSS `light-dark()` and `<meta name="color-scheme">` in `src/lib/styles/tokens.css`. Never pass non-color values to `light-dark()`.
-- **Typography:** Self-hosted variable fonts via `@fontsource-variable/*` (`Sora Variable` headings, `Plus Jakarta Sans Variable` body, `JetBrains Mono Variable` micro metadata) with `font-size-adjust: from-font` fallback stability.
+- **Typography:** Self-hosted variable fonts via `@fontsource-variable/*` (`Sora Variable` headings, `Plus Jakarta Sans Variable` body, `JetBrains Mono Variable` micro metadata).
 - **Icons:** **Hugeicons** (`@iconify-json/hugeicons`) compiled at build time via `unplugin-icons` (`~icons/hugeicons/*`) for both UI icons and brand marks (GitHub, LinkedIn).
 - **Anti-patterns to avoid:** No tech-stack pill clouds, no fake blog/telemetry widgets, no public `/admin` link, no location callouts, no interactive Sanakenno mini-game.
 
