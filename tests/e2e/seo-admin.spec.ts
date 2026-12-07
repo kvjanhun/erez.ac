@@ -341,3 +341,64 @@ test('CMS section visibility toggles hide links, return 404 on disabled routes/A
 	expect(restoredSitemap).toContain('/fi/stack');
 	expect(restoredSitemap).toContain('/fi/contact');
 });
+
+test('overview highlight edits and additions persist across reload without touching other profile fields', async ({
+	page
+}) => {
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	// Edit ONLY existing highlight fields (no other top-level profile inputs modified)
+	await page.locator('#hl-icon-0').selectOption('server');
+	await page.locator('#hl-ten-0').fill('Updated Web Systems');
+	await page.locator('#hl-tfi-0').fill('Päivitetyt web-järjestelmät');
+	await page.locator('#hl-den-0').fill('Lean SSR apps with zero stale form state.');
+	await page.locator('#hl-dfi-0').fill('Kevyet SSR-sovellukset ilman vanhentunutta lomaketilaa.');
+
+	await page.getByRole('button', { name: /Publish Profile Changes/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Saved to store/i);
+
+	// Reload /admin to verify persisted values survived the round-trip
+	await page.reload();
+	await expect(page.locator('#hl-icon-0')).toHaveValue('server');
+	await expect(page.locator('#hl-ten-0')).toHaveValue('Updated Web Systems');
+	await expect(page.locator('#hl-tfi-0')).toHaveValue('Päivitetyt web-järjestelmät');
+	await expect(page.locator('#hl-den-0')).toHaveValue('Lean SSR apps with zero stale form state.');
+	await expect(page.locator('#hl-dfi-0')).toHaveValue(
+		'Kevyet SSR-sovellukset ilman vanhentunutta lomaketilaa.'
+	);
+
+	// Verify updated highlight renders on public EN and FI overview pages
+	await page.goto('/');
+	await expect(page.getByRole('heading', { name: 'Updated Web Systems' })).toBeVisible();
+	await expect(page.getByText('Lean SSR apps with zero stale form state.')).toBeVisible();
+
+	await page.goto('/fi');
+	await expect(page.getByRole('heading', { name: 'Päivitetyt web-järjestelmät' })).toBeVisible();
+	await expect(
+		page.getByText('Kevyet SSR-sovellukset ilman vanhentunutta lomaketilaa.')
+	).toBeVisible();
+
+	// Add a new highlight and fill ONLY its inputs, then publish and reload
+	await page.goto('/admin');
+	await page.getByRole('button', { name: /Add Highlight/i }).click();
+	await page.locator('#hl-id-2').fill('cloud-ops');
+	await page.locator('#hl-icon-2').selectOption('shield');
+	await page.locator('#hl-ten-2').fill('Cloud Delivery');
+	await page.locator('#hl-tfi-2').fill('Pilvijulkaisu');
+	await page.locator('#hl-den-2').fill('Keyless Cloud Run pipelines.');
+	await page.locator('#hl-dfi-2').fill('Avaimettomat Cloud Run -putket.');
+
+	await page.getByRole('button', { name: /Publish Profile Changes/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Saved to store/i);
+
+	await page.reload();
+	await expect(page.locator('#hl-id-2')).toHaveValue('cloud-ops');
+	await expect(page.locator('#hl-ten-2')).toHaveValue('Cloud Delivery');
+
+	// Duplicate highlight key surfaces a clear validation error banner
+	await page.locator('#hl-id-2').fill('fullstack');
+	await page.getByRole('button', { name: /Publish Profile Changes/i }).click();
+	await expect(page.getByRole('alert')).toContainText(/unique key/i);
+});

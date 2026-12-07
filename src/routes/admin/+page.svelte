@@ -10,7 +10,7 @@ const { data, form: actionForm }: { data: PageData; form: ActionData } = $props(
 let sectionFeedback = $state<{ saved?: string; error?: string; updatedAt?: string } | null>(null);
 
 // svelte-ignore state_referenced_locally
-const { form, errors, message, submitting, enhance } = superForm(data.form, {
+const { form, allErrors, message, submitting, enhance } = superForm(data.form, {
 	dataType: 'json',
 	resetForm: false,
 	onSubmit() {
@@ -30,19 +30,7 @@ const savedBanner = $derived(
 		$message?.saved
 );
 const firstError = $derived(
-	sectionFeedback?.error ??
-		$message?.error ??
-		$errors.name?.[0] ??
-		$errors.email?.en?.[0] ??
-		$errors.email?.fi?.[0] ??
-		$errors.githubUrl?.[0] ??
-		$errors.linkedinUrl?.[0] ??
-		$errors.role?.en?.[0] ??
-		$errors.role?.fi?.[0] ??
-		$errors.statement?.en?.[0] ??
-		$errors.statement?.fi?.[0] ??
-		$errors.introEnText?.[0] ??
-		$errors.introFiText?.[0]
+	sectionFeedback?.error ?? $message?.error ?? $allErrors[0]?.messages[0]
 );
 </script>
 

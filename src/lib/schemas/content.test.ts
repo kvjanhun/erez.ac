@@ -8,6 +8,7 @@ import {
 	siteContentSchema
 } from './content';
 import legacyProdV1 from './fixtures/legacy-prod-v1.json';
+import { profileFormSchema, profileToFormData } from './forms';
 
 describe('content & contact Zod schemas', () => {
 	it('validates the default seed site content cleanly', () => {
@@ -114,5 +115,18 @@ describe('content & contact Zod schemas', () => {
 			locale: 'en',
 			read: false
 		});
+	});
+
+	it('requires unique keys across overview highlights in profileFormSchema', () => {
+		const defaults = createDefaultContent();
+		const formData = profileToFormData(defaults.profile);
+		expect(profileFormSchema.safeParse(formData).success).toBe(true);
+
+		const duplicate = {
+			...formData,
+			highlights: formData.highlights.map((h) => ({ ...h, id: 'same-key' }))
+		};
+		const res = profileFormSchema.safeParse(duplicate);
+		expect(res.success).toBe(false);
 	});
 });

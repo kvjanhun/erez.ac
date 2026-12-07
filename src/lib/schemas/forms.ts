@@ -54,7 +54,13 @@ export const profileFormSchema = z.object({
 			const count = parseParagraphs(v).length;
 			return count >= 1 && count <= 5;
 		}, 'Enter between 1 and 5 Finnish intro paragraphs'),
-	highlights: z.array(highlightItemSchema).max(4)
+	highlights: z
+		.array(highlightItemSchema)
+		.max(4)
+		.refine(
+			(items) => new Set(items.map((item) => item.id)).size === items.length,
+			'Each overview highlight must have a unique key'
+		)
 });
 export type ProfileFormInput = z.infer<typeof profileFormSchema>;
 
