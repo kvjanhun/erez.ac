@@ -14,6 +14,7 @@ export const GET: RequestHandler = async ({ request, url }) => {
 					'Allow: /',
 					'Disallow: /admin',
 					'Disallow: /admin/',
+					'Disallow: /api/',
 					`Sitemap: ${siteUrl}/sitemap.xml`,
 					''
 				].join('\n');

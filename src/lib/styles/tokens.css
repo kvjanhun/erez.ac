@@ -12,9 +12,11 @@
 		}
 
 		/* Typography: clean multi-sans architectural pairing */
-		--font-head: "Sora", -apple-system, BlinkMacSystemFont, sans-serif;
-		--font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-		--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+		--font-head: "Sora Variable", "Sora", -apple-system, BlinkMacSystemFont, sans-serif;
+		--font-body: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", -apple-system,
+			BlinkMacSystemFont, sans-serif;
+		--font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo,
+			monospace;
 
 		/* Unified right-pane & admin geometry */
 		--radius-card: 12px;

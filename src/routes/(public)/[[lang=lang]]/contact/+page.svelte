@@ -20,7 +20,6 @@ import type { PageData } from './$types';
 
 const { data }: { data: PageData } = $props();
 const copy = $derived(UI_COPY[data.locale]);
-const pageTitle = $derived(`${copy.seo.contactPrefix} — ${data.content.profile.name}`);
 
 let verifying = $state(false);
 let clientError = $state('');
@@ -62,13 +61,8 @@ function handleFieldInteraction() {
 }
 </script>
 
-<svelte:head>
-	<title>{pageTitle}</title>
-	<meta property="og:title" content={pageTitle} />
-</svelte:head>
-
 <section class="stage-stack" aria-labelledby="contact-heading">
-	<h2 id="contact-heading" class="stage-h2">{copy.contact.heading}</h2>
+	<h1 id="contact-heading" class="stage-h2">{copy.contact.heading}</h1>
 
 	<div class="stage-card msg-shell">
 		{#if $message?.ok}

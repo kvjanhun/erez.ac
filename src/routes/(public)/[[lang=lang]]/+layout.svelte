@@ -2,24 +2,37 @@
 import { onNavigate } from '$app/navigation';
 import { page } from '$app/state';
 import LeftAnchor from '$lib/components/LeftAnchor.svelte';
-import { UI_COPY, pickLocale } from '$lib/i18n/ui';
+import { UI_COPY } from '$lib/i18n/ui';
 import { buildJsonLd } from '$lib/seo/jsonld';
-import { buildSeoLinks } from '$lib/seo/meta';
+import { buildPageSeo } from '$lib/seo/meta';
 import type { Snippet } from 'svelte';
 import type { LayoutData } from './$types';
 
 const { data, children }: { data: LayoutData; children: Snippet } = $props();
 
 const copy = $derived(UI_COPY[data.locale]);
-const metaDescription = $derived(
-	`${data.content.profile.name} — ${pickLocale(data.content.profile.statement, data.locale)}`
+const seo = $derived(
+	buildPageSeo(
+		data.siteUrl,
+		page.url.pathname,
+		data.locale,
+		data.content.profile,
+		data.content.projects
+	)
 );
-const strippedPath = $derived(
-	page.url.pathname === '/fi' ? '/' : page.url.pathname.replace(/^\/fi(?=\/)/, '') || '/'
-);
-const seoLinks = $derived(buildSeoLinks(data.siteUrl, strippedPath, data.locale));
 const jsonLd = $derived(
-	buildJsonLd(data.siteUrl, data.locale, data.content.profile, data.content.projects)
+	buildJsonLd({
+		siteUrl: data.siteUrl,
+		route: seo.route,
+		canonicalUrl: seo.links.canonical,
+		locale: data.locale,
+		pageTitle: seo.title,
+		pageDescription: seo.description,
+		profile: data.content.profile,
+		projects: data.content.projects,
+		gallery: data.content.gallery,
+		stack: data.content.stack
+	})
 );
 
 $effect(() => {
@@ -43,14 +56,29 @@ onNavigate((navigation) => {
 </script>
 
 <svelte:head>
-	<meta name="description" content={metaDescription} />
-	<link rel="canonical" href={seoLinks.canonical} />
-	<link rel="alternate" hreflang="en" href={seoLinks.en} />
-	<link rel="alternate" hreflang="fi" href={seoLinks.fi} />
-	<link rel="alternate" hreflang="x-default" href={seoLinks.en} />
+	<title>{seo.title}</title>
+	<meta name="description" content={seo.description} />
+	<link rel="canonical" href={seo.links.canonical} />
+	<link rel="alternate" hreflang="en" href={seo.links.en} />
+	<link rel="alternate" hreflang="fi" href={seo.links.fi} />
+	<link rel="alternate" hreflang="x-default" href={seo.links.en} />
 	<meta property="og:type" content="website" />
-	<meta property="og:url" content={seoLinks.canonical} />
-	<meta property="og:description" content={metaDescription} />
+	<meta property="og:site_name" content={seo.siteName} />
+	<meta property="og:locale" content={seo.ogLocale} />
+	<meta property="og:locale:alternate" content={seo.ogLocaleAlternate} />
+	<meta property="og:url" content={seo.links.canonical} />
+	<meta property="og:title" content={seo.title} />
+	<meta property="og:description" content={seo.description} />
+	<meta property="og:image" content={seo.ogImage} />
+	<meta property="og:image:type" content="image/png" />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+	<meta property="og:image:alt" content={seo.ogImageAlt} />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content={seo.title} />
+	<meta name="twitter:description" content={seo.description} />
+	<meta name="twitter:image" content={seo.ogImage} />
+	<meta name="twitter:image:alt" content={seo.ogImageAlt} />
 	{@html `<script type="application/ld+json">${jsonLd}</script>`}
 </svelte:head>
 

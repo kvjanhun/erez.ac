@@ -5,13 +5,25 @@ interface Props {
 	checked: boolean;
 	label: string;
 	href?: string;
+	hreflang?: string;
+	rel?: string;
 	themeDriven?: boolean;
 	onclick?: () => void;
 	start: Snippet;
 	end: Snippet;
 }
 
-const { checked, label, href, themeDriven = false, onclick, start, end }: Props = $props();
+const {
+	checked,
+	label,
+	href,
+	hreflang,
+	rel,
+	themeDriven = false,
+	onclick,
+	start,
+	end
+}: Props = $props();
 </script>
 
 {#snippet track()}
@@ -23,6 +35,8 @@ const { checked, label, href, themeDriven = false, onclick, start, end }: Props 
 {#if href}
 	<a
 		{href}
+		{hreflang}
+		{rel}
 		class="light-switch"
 		data-checked={checked ? 'true' : 'false'}
 		aria-label={label}

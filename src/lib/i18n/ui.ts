@@ -67,8 +67,20 @@ export const UI_COPY = {
 			projectsPrefix: 'Projects & Visuals',
 			stackPrefix: 'Tech Stack',
 			contactPrefix: 'Message',
-			description:
-				'Portfolio of Konsta Janhunen — full-stack and integration developer building lean web software, APIs, and independent products.'
+			projectsDescription: 'Selected web applications, integrations, and visual project showcase.',
+			projectsFeaturingPrefix: 'Featuring',
+			stackDescription:
+				'Tools, languages, cloud infrastructure, and architecture notes behind the work.',
+			contactDescription:
+				'Send a direct message regarding web engineering, integrations, or independent software.'
+		},
+		error: {
+			notFoundTitle: 'Page not found',
+			notFoundBody: 'This address does not exist or has been retired.',
+			genericTitle: 'Something went wrong',
+			genericBody: 'An unexpected error occurred while loading this page.',
+			backHome: 'Back to overview',
+			otherLocale: 'Suomenkielinen etusivu'
 		}
 	},
 	fi: {
@@ -121,8 +133,20 @@ export const UI_COPY = {
 			projectsPrefix: 'Projektit & kuvat',
 			stackPrefix: 'Teknologiat',
 			contactPrefix: 'Viesti',
-			description:
-				'Konsta Janhusen portfolio — full-stack- ja integraatiokehittäjä. Selkeitä verkkopalveluita, rajapintoja ja itsenäisiä tuotteita.'
+			projectsDescription: 'Valikoidut verkkosovellukset, integraatiot ja projektien kuvanäkymä.',
+			projectsFeaturingPrefix: 'Mukana',
+			stackDescription:
+				'Työkalut, kielet, pilvi-infrastruktuuri ja arkkitehtuurivalintojen perustelut.',
+			contactDescription:
+				'Lähetä suora viesti verkkokehityksestä, integraatioista tai omista projekteista.'
+		},
+		error: {
+			notFoundTitle: 'Sivua ei löytynyt',
+			notFoundBody: 'Tätä osoitetta ei ole olemassa tai se on poistunut käytöstä.',
+			genericTitle: 'Jokin meni pieleen',
+			genericBody: 'Sivun latauksessa tapahtui odottamaton virhe.',
+			backHome: 'Takaisin yleiskatsaukseen',
+			otherLocale: 'English overview'
 		}
 	}
 } as const;

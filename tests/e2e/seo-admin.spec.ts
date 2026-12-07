@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-test('SEO endpoints (/sitemap.xml, /robots.txt, /health, JSON-LD) are valid', async ({
+test('SEO endpoints, per-route metadata, Open Graph, page-scoped JSON-LD, and semantic headings are valid', async ({
 	request,
 	page
 }) => {
@@ -13,6 +13,7 @@ test('SEO endpoints (/sitemap.xml, /robots.txt, /health, JSON-LD) are valid', as
 	expect(robots.ok()).toBe(true);
 	const robotsText = await robots.text();
 	expect(robotsText).toContain('Disallow: /admin');
+	expect(robotsText).toContain('Disallow: /api/');
 	expect(robotsText).toContain('Sitemap:');
 
 	const sitemap = await request.get('/sitemap.xml');
@@ -22,10 +23,124 @@ test('SEO endpoints (/sitemap.xml, /robots.txt, /health, JSON-LD) are valid', as
 	expect(xml).toContain('<lastmod>');
 	expect(xml).toContain('/fi/projects');
 
+	// Favicon fallbacks and OG social card resolve cleanly
+	for (const asset of [
+		'/favicon.ico',
+		'/favicon.svg',
+		'/favicon-96x96.png',
+		'/apple-touch-icon.png',
+		'/og-image.png'
+	]) {
+		const assetResp = await request.get(asset);
+		expect(assetResp.ok(), `expected 200 OK on ${asset}`).toBe(true);
+	}
+
+	// Verify unique meta descriptions, single title/description tags, OG/Twitter tags, and single h1 per route
+	const descriptions = new Set<string>();
+	const routes = [
+		{ path: '/', expectedLd: '"@type":"ProfilePage"', expectedH1: 'Konsta Janhunen' },
+		{ path: '/projects', expectedLd: '"@type":"CollectionPage"', expectedH1: /Selected work/i },
+		{ path: '/stack', expectedLd: '"@type":"WebPage"', expectedH1: /Tools I reach for/i },
+		{ path: '/contact', expectedLd: '"@type":"ContactPage"', expectedH1: /Reach me directly/i }
+	];
+
+	for (const r of routes) {
+		await page.goto(r.path);
+		await expect(page.locator('head title')).toHaveCount(1);
+		await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+		await expect(page.locator('h1')).toHaveCount(1);
+		await expect(page.locator('h1')).toHaveText(r.expectedH1);
+
+		const desc = await page.locator('meta[name="description"]').getAttribute('content');
+		expect(desc).toBeTruthy();
+		if (desc) descriptions.add(desc);
+
+		await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute(
+			'content',
+			'Konsta Janhunen'
+		);
+		await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'en_US');
+		await expect(page.locator('meta[property="og:locale:alternate"]')).toHaveAttribute(
+			'content',
+			'fi_FI'
+		);
+		await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+			'content',
+			/\/og-image\.png$/
+		);
+		await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+			'content',
+			'summary_large_image'
+		);
+
+		const ldJson = await page.locator('script[type="application/ld+json"]').textContent();
+		expect(ldJson).toContain('"@type":"Person"');
+		expect(ldJson).toContain('Konsta Janhunen');
+		expect(ldJson).toContain(r.expectedLd);
+		if (r.path === '/projects') {
+			expect(ldJson).toContain('"@type":"SoftwareApplication"');
+		} else {
+			expect(ldJson).not.toContain('SoftwareApplication');
+		}
+	}
+
+	expect(descriptions.size).toBe(routes.length);
+
+	// Verify social rel="me noopener" and language switch hreflang="fi" rel="alternate"
 	await page.goto('/');
-	const ldJson = await page.locator('script[type="application/ld+json"]').textContent();
-	expect(ldJson).toContain('"@type":"Person"');
-	expect(ldJson).toContain('Konsta Janhunen');
+	await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute('rel', 'me noopener');
+	const langLink = page.getByRole('link', { name: /Switch to Finnish/i });
+	await expect(langLink).toHaveAttribute('hreflang', 'fi');
+	await expect(langLink).toHaveAttribute('rel', 'alternate');
+
+	// Finnish locale updates og:locale and serves self-hosted fonts with zero Google Fonts requests
+	await page.goto('/fi');
+	await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'fi_FI');
+	await expect(page.locator('link[href*="fonts.googleapis.com"]')).toHaveCount(0);
+});
+
+test('custom 404 error page is branded, bilingual, noindex, and passes WCAG A/AA without overflow', async ({
+	page
+}) => {
+	const cases = [
+		{ path: '/retired-legacy-route', lang: 'en', heading: 'Page not found', homeHref: '/' },
+		{ path: '/fi/vanha-sivu', lang: 'fi', heading: 'Sivua ei löytynyt', homeHref: '/fi' }
+	];
+
+	for (const tc of cases) {
+		const resp = await page.goto(tc.path);
+		expect(resp?.status()).toBe(404);
+		await expect(page.locator('html')).toHaveAttribute('lang', tc.lang);
+		await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+		await expect(page.getByRole('heading', { level: 1, name: tc.heading })).toBeVisible();
+		await expect(page.locator('.error-path')).toHaveText(tc.path);
+
+		for (const viewport of [
+			{ width: 1280, height: 800 },
+			{ width: 390, height: 844 }
+		]) {
+			await page.setViewportSize(viewport);
+			for (const colorScheme of ['light', 'dark'] as const) {
+				await page.emulateMedia({ colorScheme });
+				const axe = await new AxeBuilder({ page })
+					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+					.analyze();
+				expect(
+					axe.violations,
+					`Axe violations on 404 ${tc.path} (${viewport.width}px ${colorScheme})`
+				).toEqual([]);
+				const overflow = await page.evaluate(
+					() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+				);
+				expect(overflow).toBeLessThanOrEqual(0);
+			}
+		}
+
+		// Primary action returns cleanly to the matching locale overview
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.locator('.error-actions a.btn-solid').click();
+		await expect(page).toHaveURL(new RegExp(`${tc.homeHref === '/' ? '/$' : '/fi$'}`));
+	}
 });
 
 test('unauthenticated /admin and /admin/messages redirect to login, block indexing, and hide admin email', async ({
@@ -267,6 +382,8 @@ test('CMS section visibility toggles hide links, return 404 on disabled routes/A
 	const ldJson = await page.locator('script[type="application/ld+json"]').textContent();
 	expect(ldJson).not.toContain('SoftwareApplication');
 	expect(ldJson).not.toContain('Sanakenno');
+	expect(ldJson).not.toContain('knowsAbout');
+	expect(ldJson).not.toContain('SvelteKit & React');
 
 	const homeData = await (await request.get('/__data.json')).text();
 	expect(homeData).not.toContain('SvelteKit & React');

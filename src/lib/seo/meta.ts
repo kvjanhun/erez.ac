@@ -1,10 +1,36 @@
-import { localePath } from '$lib/i18n/ui';
-import type { Locale } from '$lib/schemas/content';
+import { UI_COPY, localePath, pickLocale } from '$lib/i18n/ui';
+import type { Locale, Profile, Project } from '$lib/schemas/content';
+
+export type PublicRoute = '/' | '/projects' | '/stack' | '/contact';
 
 export interface SeoLinks {
 	canonical: string;
 	en: string;
 	fi: string;
+}
+
+export interface PageSeo {
+	route: PublicRoute;
+	title: string;
+	description: string;
+	siteName: string;
+	links: SeoLinks;
+	ogLocale: 'en_US' | 'fi_FI';
+	ogLocaleAlternate: 'en_US' | 'fi_FI';
+	ogImage: string;
+	ogImageAlt: string;
+}
+
+export function stripLocalePrefix(pathname: string): string {
+	return pathname === '/fi' ? '/' : pathname.replace(/^\/fi(?=\/)/, '') || '/';
+}
+
+export function resolvePublicRoute(pathname: string): PublicRoute {
+	const stripped = stripLocalePrefix(pathname).replace(/\/+$/, '') || '/';
+	if (stripped === '/projects' || stripped.startsWith('/projects/')) return '/projects';
+	if (stripped === '/stack' || stripped.startsWith('/stack/')) return '/stack';
+	if (stripped === '/contact' || stripped.startsWith('/contact/')) return '/contact';
+	return '/';
 }
 
 export function buildSeoLinks(siteUrl: string, routePath: string, locale: Locale): SeoLinks {
@@ -16,5 +42,73 @@ export function buildSeoLinks(siteUrl: string, routePath: string, locale: Locale
 		canonical: `${base}${locale === 'fi' ? fiPath : enPath}`,
 		en: `${base}${enPath}`,
 		fi: `${base}${fiPath}`
+	};
+}
+
+function buildRouteDescription(
+	route: PublicRoute,
+	locale: Locale,
+	profile: Profile,
+	projects: Project[]
+): string {
+	const copy = UI_COPY[locale];
+
+	switch (route) {
+		case '/projects': {
+			const baseDesc = `${profile.name} — ${copy.seo.projectsDescription}`;
+			const titles = projects
+				.filter((p) => p.published)
+				.slice(0, 3)
+				.map((p) => p.title);
+			if (titles.length === 0) return baseDesc;
+			const withProjects = `${baseDesc} ${copy.seo.projectsFeaturingPrefix} ${titles.join(', ')}.`;
+			return withProjects.length <= 165 ? withProjects : baseDesc;
+		}
+		case '/stack':
+			return `${profile.name} — ${copy.seo.stackDescription}`;
+		case '/contact':
+			return `${profile.name} — ${copy.seo.contactDescription}`;
+		default:
+			return `${profile.name} — ${pickLocale(profile.statement, locale)}`;
+	}
+}
+
+export function buildPageSeo(
+	siteUrl: string,
+	pathname: string,
+	locale: Locale,
+	profile: Profile,
+	projects: Project[]
+): PageSeo {
+	const base = siteUrl.replace(/\/+$/, '');
+	const route = resolvePublicRoute(pathname);
+	const copy = UI_COPY[locale];
+	const role = pickLocale(profile.role, locale);
+
+	let title: string;
+	switch (route) {
+		case '/projects':
+			title = `${copy.seo.projectsPrefix} — ${profile.name}`;
+			break;
+		case '/stack':
+			title = `${copy.seo.stackPrefix} — ${profile.name}`;
+			break;
+		case '/contact':
+			title = `${copy.seo.contactPrefix} — ${profile.name}`;
+			break;
+		default:
+			title = `${profile.name} — ${role}`;
+	}
+
+	return {
+		route,
+		title,
+		description: buildRouteDescription(route, locale, profile, projects),
+		siteName: profile.name,
+		links: buildSeoLinks(base, route, locale),
+		ogLocale: locale === 'fi' ? 'fi_FI' : 'en_US',
+		ogLocaleAlternate: locale === 'fi' ? 'en_US' : 'fi_FI',
+		ogImage: `${base}/og-image.png`,
+		ogImageAlt: `${profile.name} — ${role} (${profile.domain})`
 	};
 }

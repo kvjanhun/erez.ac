@@ -78,7 +78,11 @@ export const actions: Actions = {
 
 		await getContentStore().saveProfile(validated);
 		invalidateContentCache();
-		await notifySearchEngines(validated.sections.contact ? ['/', '/contact'] : ['/']);
+		const notifyPaths = ['/'];
+		if (validated.sections.projects) notifyPaths.push('/projects');
+		if (validated.sections.stack) notifyPaths.push('/stack');
+		if (validated.sections.contact) notifyPaths.push('/contact');
+		await notifySearchEngines(notifyPaths);
 
 		return message(form, {
 			saved: 'Saved to store, SSR cache invalidated, and /sitemap.xml lastmod updated.',

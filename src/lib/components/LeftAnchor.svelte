@@ -30,6 +30,7 @@ const langHref = $derived(switchLocalePath(pathname, targetLocale));
 const strippedPath = $derived(
 	pathname === '/fi' ? '/' : pathname.replace(/^\/fi(?=\/)/, '') || '/'
 );
+const isOverview = $derived(strippedPath === '/');
 
 const chapters = $derived(
 	[
@@ -185,7 +186,13 @@ async function copyEmail() {
 			<a href={localePath('/', locale)} class="domain-tag">{profile.domain}</a>
 
 			<div class="top-controls">
-				<LightSwitch href={langHref} checked={locale === 'fi'} label={copy.switchLangLabel}>
+				<LightSwitch
+					href={langHref}
+					hreflang={targetLocale}
+					rel="alternate"
+					checked={locale === 'fi'}
+					label={copy.switchLangLabel}
+				>
 					{#snippet start()}EN{/snippet}
 					{#snippet end()}FI{/snippet}
 				</LightSwitch>
@@ -207,7 +214,13 @@ async function copyEmail() {
 		</div>
 
 		<header class="identity">
-			<h1 class="identity-name">{profile.name}</h1>
+			{#if isOverview}
+				<h1 class="identity-name">{profile.name}</h1>
+			{:else}
+				<p class="identity-name">
+					<a href={localePath('/', locale)} class="identity-home-link">{profile.name}</a>
+				</p>
+			{/if}
 			<p class="identity-sub">{pickLocale(profile.role, locale)}</p>
 		</header>
 
@@ -233,11 +246,11 @@ async function copyEmail() {
 
 	<footer class="slab-footer">
 		<div class="social-row">
-			<a class="social-pill" href={profile.githubUrl} target="_blank" rel="noreferrer">
+			<a class="social-pill" href={profile.githubUrl} target="_blank" rel="me noopener">
 				<GithubIcon width={15} height={15} aria-hidden="true" />
 				GitHub
 			</a>
-			<a class="social-pill" href={profile.linkedinUrl} target="_blank" rel="noreferrer">
+			<a class="social-pill" href={profile.linkedinUrl} target="_blank" rel="me noopener">
 				<LinkedinIcon width={15} height={15} aria-hidden="true" />
 				LinkedIn
 			</a>
@@ -326,6 +339,10 @@ async function copyEmail() {
 		font-size: clamp(1.75rem, 2.7vw, 2.35rem);
 		line-height: 1.12;
 		letter-spacing: -0.03em;
+	}
+
+	.identity-home-link {
+		text-decoration: none;
 	}
 
 	.identity-sub {

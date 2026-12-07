@@ -39,6 +39,7 @@ describe('/robots.txt route', () => {
 
 		expect(text).toContain('Allow: /');
 		expect(text).toContain('Disallow: /admin');
+		expect(text).toContain('Disallow: /api/');
 		expect(text).toContain('Sitemap: https://erez-ac-demo.europe-north1.run.app/sitemap.xml');
 	});
 

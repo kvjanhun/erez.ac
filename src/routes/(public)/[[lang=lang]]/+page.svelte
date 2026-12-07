@@ -12,7 +12,6 @@ import type { PageData } from './$types';
 const { data }: { data: PageData } = $props();
 const copy = $derived(UI_COPY[data.locale]);
 const profile = $derived(data.content.profile);
-const pageTitle = $derived(`${profile.name} — ${pickLocale(profile.role, data.locale)}`);
 
 function resolveHighlightIcon(name: HighlightItem['icon']) {
 	switch (name) {
@@ -29,11 +28,6 @@ function resolveHighlightIcon(name: HighlightItem['icon']) {
 	}
 }
 </script>
-
-<svelte:head>
-	<title>{pageTitle}</title>
-	<meta property="og:title" content={pageTitle} />
-</svelte:head>
 
 <section class="stage-stack">
 	<h2 class="intro-statement">{pickLocale(profile.statement, data.locale)}</h2>

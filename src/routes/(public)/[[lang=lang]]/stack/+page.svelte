@@ -9,7 +9,6 @@ import type { PageData } from './$types';
 
 const { data }: { data: PageData } = $props();
 const copy = $derived(UI_COPY[data.locale]);
-const pageTitle = $derived(`${copy.seo.stackPrefix} — ${data.content.profile.name}`);
 const groups = $derived(data.content.stack);
 
 function resolveGroupIcon(name: StackGroup['icon']) {
@@ -26,36 +25,31 @@ function resolveGroupIcon(name: StackGroup['icon']) {
 }
 </script>
 
-<svelte:head>
-	<title>{pageTitle}</title>
-	<meta property="og:title" content={pageTitle} />
-</svelte:head>
-
 <section class="stage-stack" aria-labelledby="stack-heading">
-	<h2 id="stack-heading" class="stage-h2">{copy.stack.heading}</h2>
+	<h1 id="stack-heading" class="stage-h2">{copy.stack.heading}</h1>
 
 	<div class="stage-card stage-card-flush stack-ledger">
 		{#each groups as group (group.id)}
 			{@const Icon = resolveGroupIcon(group.icon)}
 			<div class="stack-group">
-				<div class="stack-cat">
+				<h2 class="stack-cat">
 					<span class="cat-icon" aria-hidden="true">
 						<Icon width={16} height={16} />
 					</span>
 					<span>{pickLocale(group.category, data.locale)}</span>
-				</div>
+				</h2>
 
-				<div class="stack-entries">
+				<ul class="stack-entries" role="list">
 					{#each group.entries as entry (entry.name)}
-						<div class="stack-entry">
+						<li class="stack-entry">
 							<div class="stack-entry-head">
-								<strong>{entry.name}</strong>
+								<h3>{entry.name}</h3>
 								<span>{entry.tag}</span>
 							</div>
 							<p>{pickLocale(entry.note, data.locale)}</p>
-						</div>
+						</li>
 					{/each}
-				</div>
+				</ul>
 			</div>
 		{/each}
 	</div>
@@ -86,6 +80,7 @@ function resolveGroupIcon(name: StackGroup['icon']) {
 		gap: 0.55rem;
 		font-family: var(--font-mono);
 		font-size: 0.74rem;
+		font-weight: 400;
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 		color: var(--ink-muted);
@@ -112,7 +107,7 @@ function resolveGroupIcon(name: StackGroup['icon']) {
 		gap: 1rem;
 	}
 
-	.stack-entry-head strong {
+	.stack-entry-head h3 {
 		font-family: var(--font-head);
 		font-weight: 500;
 		font-size: 1rem;

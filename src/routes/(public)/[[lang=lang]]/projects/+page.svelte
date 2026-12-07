@@ -7,20 +7,14 @@ import type { PageData } from './$types';
 
 const { data }: { data: PageData } = $props();
 const copy = $derived(UI_COPY[data.locale]);
-const pageTitle = $derived(`${copy.seo.projectsPrefix} — ${data.content.profile.name}`);
 const projects = $derived(data.content.projects);
 const gallery = $derived(data.content.gallery);
 
 let activeImage = $state<LightboxImage | null>(null);
 </script>
 
-<svelte:head>
-	<title>{pageTitle}</title>
-	<meta property="og:title" content={pageTitle} />
-</svelte:head>
-
 <section class="stage-stack" aria-labelledby="projects-heading">
-	<h2 id="projects-heading" class="stage-h2">{copy.projects.heading}</h2>
+	<h1 id="projects-heading" class="stage-h2">{copy.projects.heading}</h1>
 
 	{#if projects.length === 0}
 		<p class="empty-msg">{copy.projects.empty}</p>
@@ -108,9 +102,9 @@ let activeImage = $state<LightboxImage | null>(null);
 
 				<div class="showcase-meta">
 					<div class="showcase-row">
-						<h3>{project.title}</h3>
+						<h2>{project.title}</h2>
 						{#if project.url}
-							<a class="btn-solid compact-btn" href={project.url} target="_blank" rel="noreferrer">
+							<a class="btn-solid compact-btn" href={project.url} target="_blank" rel="noopener">
 								<span>{project.urlLabel || project.url}</span>
 								<ArrowUpRightIcon width={14} height={14} aria-hidden="true" />
 							</a>
@@ -125,7 +119,7 @@ let activeImage = $state<LightboxImage | null>(null);
 	{#if gallery.length > 0}
 		<div class="gallery-block">
 			<div class="gallery-head">
-				<h3>{copy.projects.galleryHeading}</h3>
+				<h2>{copy.projects.galleryHeading}</h2>
 				<span>{copy.projects.galleryHint}</span>
 			</div>
 
@@ -256,7 +250,7 @@ let activeImage = $state<LightboxImage | null>(null);
 		gap: 0.75rem;
 	}
 
-	.showcase-row h3 {
+	.showcase-row h2 {
 		font-family: var(--font-head);
 		font-size: 1.18rem;
 		font-weight: 600;
@@ -286,7 +280,7 @@ let activeImage = $state<LightboxImage | null>(null);
 		color: var(--ink-muted);
 	}
 
-	.gallery-head h3 {
+	.gallery-head h2 {
 		font-size: 0.72rem;
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
