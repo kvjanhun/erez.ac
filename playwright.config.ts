@@ -15,7 +15,7 @@ export default defineConfig({
 	},
 	webServer: {
 		command: 'PORT=4173 HOST=127.0.0.1 node build',
-		url: 'http://127.0.0.1:4173/healthz',
+		url: 'http://127.0.0.1:4173/health',
 		reuseExistingServer: !process.env.CI,
 		timeout: 30_000,
 		env: {

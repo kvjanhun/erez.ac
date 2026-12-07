@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
 
-test('SEO endpoints (/sitemap.xml, /robots.txt, /healthz, JSON-LD) are valid', async ({
+test('SEO endpoints (/sitemap.xml, /robots.txt, /health, JSON-LD) are valid', async ({
 	request,
 	page
 }) => {
-	const health = await request.get('/healthz');
+	const health = await request.get('/health');
 	expect(health.ok()).toBe(true);
+	expect(await health.json()).toEqual({ ok: true });
 
 	const robots = await request.get('/robots.txt');
 	expect(robots.ok()).toBe(true);

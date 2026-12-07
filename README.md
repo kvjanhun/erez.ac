@@ -12,7 +12,7 @@ pnpm dev
 
 - Public site (EN / FI): `http://localhost:5180` and `http://localhost:5180/fi`
 - Admin Studio: `http://localhost:5180/admin` (uses `DEV_AUTH_BYPASS=true` locally when set in `.env`; strictly disabled in production)
-- Dynamic SEO endpoints: `/sitemap.xml`, `/robots.txt`, `/healthz`
+- Dynamic SEO endpoints: `/sitemap.xml`, `/robots.txt`, `/health`
 
 ### Optional: Local Firestore Emulator
 

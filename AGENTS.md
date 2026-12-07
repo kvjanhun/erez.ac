@@ -24,7 +24,7 @@ This repository is **agent-first, human-curated**, with no staging environment: 
 5. **Public Draft & Secret Hygiene:** Filter `published === true` server-side in `src/routes/(public)/[[lang=lang]]/+layout.server.ts` so drafts never leak into SSR HTML or `/__data.json`. Never expose `ADMIN_EMAIL` on unauthenticated pages.
 6. **Admin Defense-in-Depth & Fresh Reads:** Call `requireAdmin(locals)` in every `/admin` `load` and `action`. Read authoritative state via `getFreshSiteContent()` before mutating, invalidate cache with `invalidateContentCache()`, and `await notifySearchEngines(...)` (bounded timeout — never fire-and-forget `void` on Cloud Run's request-scoped CPU).
 7. **Media Lifecycle & Limits:** Validate image counts before uploading, verify image magic bytes in `uploader.ts`, and always clean up orphaned blobs with `deleteImageAsset(url)` on image removal, project/photo deletion, or failed saves. Keep `BODY_SIZE_LIMIT=6M` aligned with the 5 MiB upload cap.
-8. **CI Single Source of Truth:** Put all verification steps in `.github/workflows/verify.yml` (called by both `ci.yml` and `deploy.yml`). Never duplicate verification jobs across workflows.
+8. **CI Single Source of Truth & Cloud Run Reserved Paths:** Put all verification steps in `.github/workflows/verify.yml` (called by both `ci.yml` and `deploy.yml`). Never duplicate verification jobs across workflows. Use `/health` (never `/healthz`, which Google Frontend intercepts with 404 on Cloud Run).
 
 ## Definition of Done (Mandatory on Every Task — Without Being Asked)
 Apply these rules automatically on every code or config change; the user should not have to ask for tests, docs, or verification:

@@ -151,10 +151,10 @@ jobs:
         run: |
           SERVICE_URL="${{ steps.deploy.outputs.url }}"
           echo "Deployed Cloud Run URI: ${SERVICE_URL}"
-          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "${SERVICE_URL}/healthz"
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "${SERVICE_URL}/health"
           echo ""
           {
             echo "### Cloud Run Deployment"
             echo "- **Live URI:** ${SERVICE_URL}"
-            echo "- **Health check:** \`${SERVICE_URL}/healthz\` OK"
+            echo "- **Health check:** \`${SERVICE_URL}/health\` OK"
           } >> "$GITHUB_STEP_SUMMARY"
