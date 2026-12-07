@@ -31,11 +31,10 @@ function resolveGroupIcon(name: StackGroup['icon']) {
 	<meta property="og:title" content={pageTitle} />
 </svelte:head>
 
-<section aria-labelledby="stack-heading">
-	<p class="stage-kicker">{copy.stack.kicker}</p>
+<section class="stage-stack" aria-labelledby="stack-heading">
 	<h2 id="stack-heading" class="stage-h2">{copy.stack.heading}</h2>
 
-	<div class="stack-ledger">
+	<div class="stage-card stage-card-flush stack-ledger">
 		{#each groups as group (group.id)}
 			{@const Icon = resolveGroupIcon(group.icon)}
 			<div class="stack-group">
@@ -63,17 +62,15 @@ function resolveGroupIcon(name: StackGroup['icon']) {
 </section>
 
 <style>
-	.stack-ledger {
-		margin-block-start: 1.5rem;
-		border-block-start: 1.5px solid var(--border-strong);
-	}
-
 	.stack-group {
 		display: grid;
 		grid-template-columns: 1fr;
 		gap: 0.75rem 1.75rem;
-		padding-block: 1.35rem;
-		border-block-end: 1px solid var(--border);
+		padding: var(--card-pad);
+	}
+
+	.stack-group + .stack-group {
+		border-block-start: 1px solid var(--border);
 	}
 
 	@media (min-width: 44rem) {

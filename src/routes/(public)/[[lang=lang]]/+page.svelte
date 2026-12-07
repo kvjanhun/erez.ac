@@ -35,11 +35,8 @@ function resolveHighlightIcon(name: HighlightItem['icon']) {
 	<meta property="og:title" content={pageTitle} />
 </svelte:head>
 
-<section class="intro-stack" aria-labelledby="overview-kicker">
-	<div>
-		<p id="overview-kicker" class="stage-kicker">{copy.overview.kicker}</p>
-		<p class="intro-statement">{pickLocale(profile.statement, data.locale)}</p>
-	</div>
+<section class="stage-stack">
+	<h2 class="intro-statement">{pickLocale(profile.statement, data.locale)}</h2>
 
 	<div class="intro-body">
 		{#each profile.introParagraphs[data.locale] as paragraph, i (i)}
@@ -48,7 +45,7 @@ function resolveHighlightIcon(name: HighlightItem['icon']) {
 	</div>
 
 	{#if profile.highlights.length > 0}
-		<div class="highlight-strip">
+		<div class="stage-card highlight-strip">
 			{#each profile.highlights as item (item.id)}
 				{@const Icon = resolveHighlightIcon(item.icon)}
 				<div class="highlight-item">
@@ -76,11 +73,6 @@ function resolveHighlightIcon(name: HighlightItem['icon']) {
 </section>
 
 <style>
-	.intro-stack {
-		display: grid;
-		gap: 1.75rem;
-	}
-
 	.intro-statement {
 		font-family: var(--font-head);
 		font-weight: 400;
@@ -98,9 +90,6 @@ function resolveHighlightIcon(name: HighlightItem['icon']) {
 	}
 
 	.highlight-strip {
-		background: var(--tint);
-		border-radius: 12px;
-		padding: 1.35rem 1.5rem;
 		display: grid;
 		grid-template-columns: 1fr;
 		gap: 1.25rem;

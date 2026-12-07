@@ -206,7 +206,7 @@ const { form, errors, submitting, enhance } = superForm(projectForm, {
 		inline-size: 100%;
 		aspect-ratio: 16 / 10;
 		object-fit: cover;
-		border-radius: 6px;
+		border-radius: var(--radius-control);
 		border: 1px solid var(--border);
 	}
 </style>

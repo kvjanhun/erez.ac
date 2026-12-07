@@ -1,3 +1,4 @@
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
 test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales', async ({
@@ -9,6 +10,7 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	await page.goto('/');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	await expect(page.getByRole('heading', { level: 1, name: 'Konsta Janhunen' })).toBeVisible();
+	await expect(page.locator('.stage-kicker')).toHaveCount(0);
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/$/);
 	await expect(page.locator('link[rel="alternate"][hreflang="fi"]')).toHaveAttribute(
 		'href',
@@ -21,10 +23,12 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 		.getByRole('link', { name: /Projects & Images/i })
 		.click();
 	await expect(page).toHaveURL(/\/projects$/);
+	await expect(page.locator('.stage-kicker')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Sanakenno' })).toBeVisible();
 
 	await page.getByRole('link', { name: /Tech Stack/i }).click();
 	await expect(page).toHaveURL(/\/stack$/);
+	await expect(page.locator('.stage-kicker')).toHaveCount(0);
 	await expect(page.getByText('SvelteKit & React')).toBeVisible();
 
 	// Bilingual switch to Finnish preserves current section
@@ -33,16 +37,20 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	await expect(page.locator('html')).toHaveAttribute('lang', 'fi');
 	await expect(page.getByRole('heading', { name: /Työkalut joihin luotan/i })).toBeVisible();
 
-	// Theme toggle updates <meta name="color-scheme">
+	// Theme light switch updates <meta name="color-scheme">
 	const metaBefore = await page.locator('meta[name="color-scheme"]').getAttribute('content');
-	await page.locator('.left-anchor button.icon-ctrl').click();
+	const themeSwitch = page.getByRole('switch', { name: /Tumma tila/i });
+	await themeSwitch.click();
 	const metaAfter = await page.locator('meta[name="color-scheme"]').getAttribute('content');
 	expect(metaAfter).not.toBe(metaBefore);
 
 	// Contact form submits cleanly via headless ALTCHA + server action and blocks password-manager login prompts
 	await page.getByRole('link', { name: /Viesti/i }).click();
 	await expect(page).toHaveURL(/\/fi\/contact$/);
+	await expect(page.locator('.stage-kicker')).toHaveCount(0);
 	await expect(page.getByText('hello@erez.ac').first()).toBeVisible();
+	await expect(page.locator('main')).not.toContainText('hello@erez.ac');
+	await expect(page.locator('#msg-hint')).toHaveText('Enintään 500 merkkiä.');
 	await expect(page.getByLabel(/Yhteystietosi/)).toHaveAttribute('data-1p-ignore', '');
 	await expect(page.locator('#msg-counter')).toHaveText('0 / 500');
 	// Name is optional; contact accepts @handle without strict email validation
@@ -53,4 +61,227 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	await expect(page.getByRole('status')).toContainText(/Viesti lähetetty/i);
 
 	expect(errors).toEqual([]);
+});
+
+test('light-switch toggles match in style, follow system theme by default, and left footer has no divider', async ({
+	page
+}) => {
+	// Dark system preference is picked up by default
+	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.goto('/');
+	await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark');
+
+	const langSwitch = page.getByRole('link', { name: /Switch to Finnish/i });
+	const themeSwitch = page.getByRole('switch', { name: 'Dark mode' });
+	await expect(themeSwitch).toHaveAttribute('aria-checked', 'true');
+
+	// Both switches share identical light-switch geometry
+	const langBox = await langSwitch.boundingBox();
+	const themeBox = await themeSwitch.boundingBox();
+	expect(langBox).not.toBeNull();
+	expect(themeBox).not.toBeNull();
+	if (langBox && themeBox) {
+		expect(Math.abs(langBox.height - themeBox.height)).toBeLessThanOrEqual(1);
+		expect(Math.abs(langBox.width - themeBox.width)).toBeLessThanOrEqual(2);
+	}
+
+	// Flipping dark -> light pins explicit light override; flipping back restores system default
+	await themeSwitch.click();
+	await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light');
+	await expect(themeSwitch).toHaveAttribute('aria-checked', 'false');
+
+	await themeSwitch.click();
+	await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark');
+	await expect(themeSwitch).toHaveAttribute('aria-checked', 'true');
+
+	// Light system preference is picked up by default
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.reload();
+	await expect(page.locator('meta[name="color-scheme"]')).toHaveAttribute('content', 'light dark');
+	await expect(themeSwitch).toHaveAttribute('aria-checked', 'false');
+
+	// No divider line above bottom links on left pane
+	const footerBorderTop = await page
+		.locator('.slab-footer')
+		.evaluate((el) => getComputedStyle(el).borderTopWidth);
+	expect(footerBorderTop).toBe('0px');
+
+	// Left-pane chapter selection links match resting borderless style of footer links
+	const inactiveChapterBorder = await page
+		.locator('.chapter-card:not([aria-current="page"])')
+		.first()
+		.evaluate((el) => getComputedStyle(el).borderTopColor);
+	expect(inactiveChapterBorder).toBe('rgba(0, 0, 0, 0)');
+
+	// Light switches keep a muted dark thumb and apply accent color to active text/icon
+	const thumbBg = await langSwitch
+		.locator('.switch-thumb')
+		.evaluate((el) => getComputedStyle(el).backgroundColor);
+	const activeOptColor = await langSwitch
+		.locator('.switch-opt-start')
+		.evaluate((el) => getComputedStyle(el).color);
+	expect(thumbBg).toBe('rgb(30, 36, 44)');
+	expect(activeOptColor).toBe('rgb(235, 111, 71)');
+});
+
+test('copied email toast matches theme, appears near copy button, and passes WCAG A/AA', async ({
+	page,
+	context
+}) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+
+	const cases = [
+		{
+			name: 'desktop light',
+			viewport: { width: 1280, height: 800 },
+			colorScheme: 'light' as const
+		},
+		{ name: 'desktop dark', viewport: { width: 1280, height: 800 }, colorScheme: 'dark' as const },
+		{ name: 'mobile light', viewport: { width: 390, height: 844 }, colorScheme: 'light' as const },
+		{ name: 'mobile dark', viewport: { width: 390, height: 844 }, colorScheme: 'dark' as const }
+	];
+
+	for (const tc of cases) {
+		await page.setViewportSize(tc.viewport);
+		await page.emulateMedia({ colorScheme: tc.colorScheme });
+		await page.goto('/');
+
+		const copyBtn = page.locator('.copy-email-btn');
+		await copyBtn.click();
+
+		const toast = page.locator('.copy-toast');
+		await expect(toast).toBeVisible();
+		await expect(toast).toContainText('Copied email address');
+
+		// Toast uses active theme surface color rather than dark slab color in light mode
+		const toastBg = await toast.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const expectedBg = tc.colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(19, 22, 26)';
+		expect(toastBg, `toast background in ${tc.name}`).toBe(expectedBg);
+
+		// Toast sits directly above / near the copy button and stays inside the viewport
+		const btnBox = await copyBtn.boundingBox();
+		const toastBox = await toast.boundingBox();
+		expect(btnBox).not.toBeNull();
+		expect(toastBox).not.toBeNull();
+		if (btnBox && toastBox) {
+			const verticalGap = btnBox.y - (toastBox.y + toastBox.height);
+			expect(verticalGap, `toast vertical gap in ${tc.name}`).toBeGreaterThanOrEqual(0);
+			expect(verticalGap, `toast vertical gap in ${tc.name}`).toBeLessThanOrEqual(24);
+			expect(toastBox.x, `toast left bound in ${tc.name}`).toBeGreaterThanOrEqual(0);
+			expect(toastBox.x + toastBox.width, `toast right bound in ${tc.name}`).toBeLessThanOrEqual(
+				tc.viewport.width
+			);
+			const horizontalDistance = Math.abs(
+				toastBox.x + toastBox.width / 2 - (btnBox.x + btnBox.width / 2)
+			);
+			expect(horizontalDistance, `toast horizontal proximity in ${tc.name}`).toBeLessThanOrEqual(
+				140
+			);
+		}
+
+		// Accessible contrast & semantics once toast fade-in settles
+		await expect(toast).toHaveCSS('opacity', '1');
+		const axe = await new AxeBuilder({ page })
+			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+			.analyze();
+		expect(axe.violations, `Axe violations with copy toast open (${tc.name})`).toEqual([]);
+	}
+});
+
+test('contact form removes email boxes/third-party text and places char counter on the lower hint row', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/contact');
+
+	const main = page.locator('main');
+	await expect(main).not.toContainText('hello@erez.ac');
+	await expect(main).not.toContainText(/Or email directly/i);
+	await expect(main).not.toContainText(/third-party/i);
+	await expect(page.locator('#msg-hint')).toHaveText('Up to 500 characters.');
+
+	const labelBox = await page.locator('label[for="contact-message-body"]').boundingBox();
+	const hintBox = await page.locator('#msg-hint').boundingBox();
+	const counterBox = await page.locator('#msg-counter').boundingBox();
+	const textareaBox = await page.locator('#contact-message-body').boundingBox();
+
+	expect(labelBox && hintBox && counterBox && textareaBox).toBeTruthy();
+	if (labelBox && hintBox && counterBox && textareaBox) {
+		// Counter aligns horizontally on the lower hint row (below Message label, above textarea)
+		expect(counterBox.y).toBeGreaterThan(labelBox.y + labelBox.height - 2);
+		expect(Math.abs(counterBox.y - hintBox.y)).toBeLessThanOrEqual(10);
+		expect(counterBox.y + counterBox.height).toBeLessThanOrEqual(textareaBox.y);
+		expect(counterBox.x).toBeGreaterThan(hintBox.x);
+	}
+});
+
+test('all right-pane views and admin panel share a uniform surface language in light and dark modes', async ({
+	page
+}) => {
+	await page.setViewportSize({ width: 1280, height: 800 });
+
+	const routes = [
+		{ path: '/', card: '.highlight-strip', recessed: null },
+		{ path: '/projects', card: '.showcase-card', recessed: '.fallback-plate' },
+		{ path: '/stack', card: '.stack-ledger', recessed: null },
+		{ path: '/contact', card: '.msg-shell', recessed: '#contact-message-body' }
+	];
+
+	for (const colorScheme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme });
+		const expectedSurface = colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(19, 22, 26)';
+		const expectedRecessed = colorScheme === 'light' ? 'rgb(244, 240, 232)' : 'rgb(13, 15, 18)';
+
+		for (const r of routes) {
+			await page.goto(r.path);
+			const cardStyle = await page
+				.locator(r.card)
+				.first()
+				.evaluate((el) => {
+					const s = getComputedStyle(el);
+					return { bg: s.backgroundColor, radius: s.borderRadius, borderWidth: s.borderTopWidth };
+				});
+			expect(cardStyle, `card surface on ${r.path} (${colorScheme})`).toEqual({
+				bg: expectedSurface,
+				radius: '12px',
+				borderWidth: '1px'
+			});
+
+			if (r.recessed) {
+				const recBg = await page
+					.locator(r.recessed)
+					.first()
+					.evaluate((el) => getComputedStyle(el).backgroundColor);
+				expect(recBg, `recessed surface on ${r.path} (${colorScheme})`).toBe(expectedRecessed);
+			}
+		}
+
+		// Admin login & studio cards use the same unified surface tokens
+		await page.goto('/admin/login');
+		const loginCardBg = await page
+			.locator('.login-card')
+			.evaluate((el) => getComputedStyle(el).backgroundColor);
+		expect(loginCardBg, `admin login card (${colorScheme})`).toBe(expectedSurface);
+	}
+
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	for (const colorScheme of ['light', 'dark'] as const) {
+		await page.emulateMedia({ colorScheme });
+		const expectedSurface = colorScheme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(19, 22, 26)';
+		const expectedRecessed = colorScheme === 'light' ? 'rgb(244, 240, 232)' : 'rgb(13, 15, 18)';
+
+		const adminCardBg = await page
+			.locator('.admin-shell .card')
+			.first()
+			.evaluate((el) => getComputedStyle(el).backgroundColor);
+		const adminInputBg = await page
+			.locator('.admin-shell #name')
+			.evaluate((el) => getComputedStyle(el).backgroundColor);
+		expect(adminCardBg, `admin card (${colorScheme})`).toBe(expectedSurface);
+		expect(adminInputBg, `admin input (${colorScheme})`).toBe(expectedRecessed);
+	}
 });

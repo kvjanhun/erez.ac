@@ -32,10 +32,7 @@ const errorText = $derived(
 </svelte:head>
 
 <section class="stack">
-	<div>
-		<p class="stage-kicker">Showcase Management</p>
-		<h1 class="stage-h2">Projects &amp; Uploaded Screenshots</h1>
-	</div>
+	<h1 class="stage-h2">Projects &amp; Uploaded Screenshots</h1>
 
 	{#if savedText}
 		<div class="banner ok" role="status" aria-live="polite">

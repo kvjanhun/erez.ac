@@ -81,13 +81,9 @@
 }
 
 @layer components {
-	.stage-kicker {
-		font-family: var(--font-mono);
-		font-size: 0.72rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		color: var(--ink-muted);
-		margin-block-end: 0.75rem;
+	.stage-stack {
+		display: grid;
+		gap: var(--stage-gap);
 	}
 
 	.stage-h2 {
@@ -96,6 +92,44 @@
 		font-size: clamp(1.55rem, 2.7vw, 2.25rem);
 		line-height: 1.2;
 		letter-spacing: -0.025em;
+	}
+
+	.stage-card {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
+		padding: var(--card-pad);
+	}
+
+	.stage-card-flush {
+		padding: 0;
+		overflow: hidden;
+	}
+
+	.stage-well {
+		background: var(--surface-recessed);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-control);
+	}
+
+	.stage-banner {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.75rem 0.95rem;
+		border-radius: var(--radius-control);
+		font-size: 0.9rem;
+		color: var(--ink);
+	}
+
+	.stage-banner.ok {
+		background: color-mix(in oklab, var(--status-ok) 12%, var(--surface));
+		border: 1px solid var(--status-ok);
+	}
+
+	.stage-banner.err {
+		background: color-mix(in oklab, var(--status-err) 12%, var(--surface));
+		border: 1px solid var(--status-err);
 	}
 
 	.btn-solid {
@@ -108,7 +142,7 @@
 		background: var(--accent-on-surface);
 		color: var(--accent-on-surface-ink);
 		border: 1px solid transparent;
-		border-radius: 8px;
+		border-radius: var(--radius-control);
 		font-family: var(--font-mono);
 		font-size: 0.78rem;
 		font-weight: 500;
@@ -135,15 +169,15 @@
 		background: transparent;
 		color: var(--ink);
 		border: 1px solid var(--border-strong);
-		border-radius: 8px;
+		border-radius: var(--radius-control);
 		font-family: var(--font-mono);
 		font-size: 0.78rem;
 		text-decoration: none;
 		cursor: pointer;
-		transition: background-color 0.14s ease;
+		transition: background-color 0.14s ease, border-color 0.14s ease;
 	}
 	.btn-ghost:hover:not(:disabled) {
-		background: var(--tint);
+		background: var(--surface-hover);
 	}
 }
 

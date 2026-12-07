@@ -60,8 +60,8 @@ function handleClose() {
 		inline-size: min(26rem, calc(100vw - 2rem));
 		background: var(--surface);
 		color: var(--ink);
-		border: 1px solid var(--border-strong);
-		border-radius: 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
 		padding: 0;
 		box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
 	}
@@ -104,6 +104,6 @@ function handleClose() {
 
 	.danger-btn {
 		background: var(--status-err);
-		color: #ffffff;
+		color: var(--status-err-ink);
 	}
 </style>

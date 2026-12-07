@@ -16,11 +16,21 @@
 		--font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
 		--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
+		/* Unified right-pane & admin geometry */
+		--radius-card: 12px;
+		--radius-control: 8px;
+		--stage-gap: 1.5rem;
+		--card-pad: clamp(1.25rem, 3vw, 1.75rem);
+
 		/* Locked Combo Color System:
-		   Light = Slate & Terracotta | Dark = Obsidian & Amber */
+		   Light = Slate & Terracotta | Dark = Obsidian & Amber
+		   Consistent elevation direction in both modes:
+		   --surface rises above --bg; --surface-recessed steps back inside cards */
 		--bg: light-dark(#f6f3ec, #0a0b0d);
-		--surface: light-dark(#ffffff, #121417);
-		--tint: light-dark(#ebe5d9, #191c21);
+		--surface: light-dark(#ffffff, #13161a);
+		--surface-recessed: light-dark(#f4f0e8, #0d0f12);
+		--surface-hover: light-dark(rgba(21, 24, 29, 0.06), rgba(240, 241, 243, 0.07));
+		--tint: var(--surface-recessed);
 		--ink: light-dark(#15181d, #f0f1f3);
 		--ink-muted: light-dark(#555a63, #9aa0aa);
 		--border: light-dark(rgba(21, 24, 29, 0.12), rgba(240, 241, 243, 0.13));
@@ -36,24 +46,30 @@
 
 		--accent: light-dark(#eb6f47, #f0a030);
 		--accent-ink: light-dark(#ffffff, #111317);
-		--accent-on-surface: light-dark(#c44720, #f0a030);
+		--accent-on-surface: light-dark(#b83f1a, #f0a030);
 		--accent-on-surface-ink: light-dark(#ffffff, #111317);
 
 		--status-ok: light-dark(#1b6b46, #5fc492);
 		--status-err: light-dark(#b3261e, #f2746d);
+		--status-err-ink: light-dark(#ffffff, #111317);
 	}
 
 	@media (forced-colors: active) {
 		:root {
 			--bg: Canvas;
 			--surface: Canvas;
+			--surface-recessed: Canvas;
+			--surface-hover: Canvas;
 			--tint: Canvas;
 			--ink: CanvasText;
 			--ink-muted: CanvasText;
 			--slab: Canvas;
+			--slab-deep: Canvas;
 			--slab-ink: CanvasText;
 			--accent: Highlight;
 			--accent-on-surface: Highlight;
+			--accent-on-surface-ink: HighlightText;
+			--status-err-ink: HighlightText;
 		}
 	}
 }

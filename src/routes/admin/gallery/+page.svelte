@@ -27,10 +27,7 @@ const errorText = $derived(
 </svelte:head>
 
 <section class="stack">
-	<div>
-		<p class="stage-kicker">Visual Gallery</p>
-		<h1 class="stage-h2">Uploaded Photos &amp; Visual Frames</h1>
-	</div>
+	<h1 class="stage-h2">Uploaded Photos &amp; Visual Frames</h1>
 
 	{#if savedText}
 		<div class="banner ok" role="status" aria-live="polite">
@@ -95,7 +92,7 @@ const errorText = $derived(
 	{#if data.gallery.length > 0}
 		<div class="grid-list">
 			{#each data.gallery as item (item.id)}
-				<article class="photo-card">
+				<article class="stage-card stage-card-flush photo-card">
 					<img src={item.url} alt={item.title.en} />
 					<div class="photo-meta">
 						<strong>{item.title.en}</strong>
@@ -135,13 +132,6 @@ const errorText = $derived(
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
 		gap: 1rem;
-	}
-
-	.photo-card {
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 10px;
-		overflow: hidden;
 	}
 
 	.photo-card img {

@@ -61,10 +61,7 @@ async function copyContact(contact: string) {
 
 <section class="stack">
 	<div class="head">
-		<div>
-			<p class="stage-kicker">Contact Inbox</p>
-			<h1 class="stage-h2">Incoming Messages</h1>
-		</div>
+		<h1 class="stage-h2">Incoming Messages</h1>
 		<div class="inbox-meta">
 			<span class="stamp">
 				{data.messages.length} total · {unreadCount} unread
@@ -205,7 +202,7 @@ async function copyContact(contact: string) {
 	.tg-pill.active {
 		border-color: var(--status-ok);
 		color: var(--ink);
-		background: color-mix(in oklab, var(--status-ok) 12%, transparent);
+		background: color-mix(in oklab, var(--status-ok) 12%, var(--surface));
 	}
 
 	.msg-card {
@@ -249,7 +246,7 @@ async function copyContact(contact: string) {
 	}
 
 	.pill-type {
-		background: var(--tint);
+		background: var(--surface-recessed);
 		color: var(--ink);
 	}
 
@@ -259,9 +256,9 @@ async function copyContact(contact: string) {
 		align-items: baseline;
 		gap: 0.4rem 0.65rem;
 		padding: 0.55rem 0.75rem;
-		background: var(--bg);
+		background: var(--surface-recessed);
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: var(--radius-control);
 		font-family: var(--font-mono);
 	}
 

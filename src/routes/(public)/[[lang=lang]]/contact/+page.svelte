@@ -13,7 +13,6 @@ import {
 	NAME_MAX_LENGTH
 } from '$lib/messaging/contact';
 import { superForm } from 'sveltekit-superforms';
-import MailIcon from '~icons/hugeicons/mail-01';
 import SendIcon from '~icons/hugeicons/sent';
 import CheckIcon from '~icons/hugeicons/tick-02';
 import type { PageData } from './$types';
@@ -21,7 +20,6 @@ import type { PageData } from './$types';
 const { data }: { data: PageData } = $props();
 const copy = $derived(UI_COPY[data.locale]);
 const pageTitle = $derived(`${copy.seo.contactPrefix} — ${data.content.profile.name}`);
-const publicEmail = $derived(data.content.profile.email[data.locale]);
 
 let verifying = $state(false);
 let clientError = $state('');
@@ -59,25 +57,19 @@ function handleFieldInteraction() {
 	<meta property="og:title" content={pageTitle} />
 </svelte:head>
 
-<section aria-labelledby="contact-heading">
-	<p class="stage-kicker">{copy.contact.kicker}</p>
+<section class="stage-stack" aria-labelledby="contact-heading">
 	<h2 id="contact-heading" class="stage-h2">{copy.contact.heading}</h2>
 
-	<div class="msg-shell">
-		<div class="channel-banner">
-			<MailIcon width={18} height={18} aria-hidden="true" />
-			<span>{copy.contact.routeNotePrefix} {publicEmail}</span>
-		</div>
-
+	<div class="stage-card msg-shell">
 		{#if $message?.ok}
-			<div class="feedback ok" role="status" aria-live="polite">
+			<div class="stage-banner ok" role="status" aria-live="polite">
 				<CheckIcon width={16} height={16} aria-hidden="true" />
 				<span>{copy.contact.success}</span>
 			</div>
 		{/if}
 
 		{#if alertError}
-			<div class="feedback err" role="alert">
+			<div class="stage-banner err" role="alert">
 				<span>{alertError}</span>
 			</div>
 		{/if}
@@ -159,15 +151,15 @@ function handleFieldInteraction() {
 			</div>
 
 			<div class="field">
-				<div class="label-row">
-					<label for="contact-message-body">
-						{copy.contact.messageLabel} <span class="req-mark" aria-hidden="true">*</span>
-					</label>
+				<label for="contact-message-body">
+					{copy.contact.messageLabel} <span class="req-mark" aria-hidden="true">*</span>
+				</label>
+				<div class="hint-row">
+					<span class="field-hint" id="msg-hint">{copy.contact.messageHint}</span>
 					<span class="char-counter" class:near-limit={nearLimit} id="msg-counter">
 						{messageLength} / {MESSAGE_MAX_LENGTH}
 					</span>
 				</div>
-				<span class="field-hint" id="msg-hint">{copy.contact.messageHint}</span>
 				<textarea
 					id="contact-message-body"
 					name="message"
@@ -190,7 +182,6 @@ function handleFieldInteraction() {
 			</div>
 
 			<div class="form-foot">
-				<span class="direct-note">{publicEmail}</span>
 				<button type="submit" class="btn-solid" disabled={isBusy}>
 					<SendIcon width={15} height={15} aria-hidden="true" />
 					<span>
@@ -210,46 +201,8 @@ function handleFieldInteraction() {
 
 <style>
 	.msg-shell {
-		margin-block-start: 1.5rem;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		padding: clamp(1.25rem, 3vw, 2rem);
 		display: grid;
 		gap: 1.25rem;
-	}
-
-	.channel-banner {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 0.65rem 0.9rem;
-		background: var(--tint);
-		border-radius: 8px;
-		font-family: var(--font-mono);
-		font-size: 0.76rem;
-		color: var(--ink);
-	}
-
-	.feedback {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.75rem 0.95rem;
-		border-radius: 8px;
-		font-size: 0.9rem;
-	}
-
-	.feedback.ok {
-		background: color-mix(in oklab, var(--status-ok) 14%, transparent);
-		border: 1px solid var(--status-ok);
-		color: var(--ink);
-	}
-
-	.feedback.err {
-		background: color-mix(in oklab, var(--status-err) 14%, transparent);
-		border: 1px solid var(--status-err);
-		color: var(--ink);
 	}
 
 	.msg-form {
@@ -268,11 +221,12 @@ function handleFieldInteraction() {
 		gap: 0.35rem;
 	}
 
-	.label-row {
+	.hint-row {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: baseline;
-		gap: 0.75rem;
+		gap: 0.35rem 0.75rem;
 	}
 
 	.field label {
@@ -314,9 +268,9 @@ function handleFieldInteraction() {
 		box-sizing: border-box;
 		inline-size: 100%;
 		padding: 0.7rem 0.85rem;
-		background: var(--bg);
+		background: var(--surface-recessed);
 		border: 1px solid var(--border-strong);
-		border-radius: 8px;
+		border-radius: var(--radius-control);
 		font-size: max(1rem, 0.95rem);
 		min-block-size: 44px;
 	}
@@ -333,15 +287,9 @@ function handleFieldInteraction() {
 	.form-foot {
 		display: flex;
 		flex-wrap: wrap;
-		justify-content: space-between;
+		justify-content: flex-start;
 		align-items: center;
 		gap: 1rem;
 		padding-block-start: 0.25rem;
-	}
-
-	.direct-note {
-		font-family: var(--font-mono);
-		font-size: 0.75rem;
-		color: var(--ink-muted);
 	}
 </style>

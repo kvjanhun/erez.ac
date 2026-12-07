@@ -128,7 +128,7 @@ const navItems = $derived([
 		align-items: center;
 		gap: 0.4rem;
 		padding: 0.4rem 0.7rem;
-		border-radius: 6px;
+		border-radius: var(--radius-control);
 		border: 1px solid transparent;
 		background: transparent;
 		color: var(--slab-muted);
@@ -136,10 +136,12 @@ const navItems = $derived([
 		font-family: var(--font-mono);
 		font-size: 0.74rem;
 		cursor: pointer;
+		transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 	}
 	.bar-link:hover {
 		color: var(--slab-ink);
 		background: var(--slab-hover);
+		border-color: var(--accent);
 	}
 	.bar-link[aria-current='page'] {
 		background: var(--slab-active);

@@ -22,12 +22,8 @@ export const UI_COPY = {
 		skipToContent: 'Skip to main content',
 		navLabel: 'Sections',
 		close: 'Close',
-		switchLangLabel: 'FI — Switch to Finnish',
-		switchLangText: 'FI',
-		lightLabel: 'Light',
-		darkLabel: 'Dark',
-		switchToLight: 'Switch to Light mode',
-		switchToDark: 'Switch to Dark mode',
+		switchLangLabel: 'EN FI — Switch to Finnish',
+		darkModeLabel: 'Dark mode',
 		copiedEmail: 'Copied email address',
 		copyEmailFailed: 'Could not copy email address',
 		tabs: {
@@ -37,12 +33,10 @@ export const UI_COPY = {
 			contact: { title: 'Message', hint: 'Send a direct message' }
 		},
 		overview: {
-			kicker: '01 / Overview',
 			ctaProjects: 'Explore Projects & Images',
 			ctaContact: 'Send a Message'
 		},
 		projects: {
-			kicker: '02 / Projects & Visuals',
 			heading: 'Selected work & image showcase',
 			expand: 'Expand',
 			galleryHeading: 'Visual Gallery',
@@ -50,22 +44,19 @@ export const UI_COPY = {
 			empty: 'No published projects yet.'
 		},
 		stack: {
-			kicker: '03 / Tech Stack',
 			heading: 'Tools I reach for—and why'
 		},
 		contact: {
-			kicker: '04 / Direct Message',
 			heading: 'Reach me directly',
 			nameLabel: 'Your name (optional)',
 			contactLabel: 'How to reach you',
 			contactHint: 'Email, @handle, or any preferred channel.',
 			messageLabel: 'Message',
-			messageHint: 'Up to 500 characters. Saved directly without third-party trackers.',
+			messageHint: 'Up to 500 characters.',
 			submit: 'Send Message',
 			verifying: 'Verifying…',
 			sending: 'Sending…',
 			success: 'Message sent—thank you for reaching out.',
-			routeNotePrefix: 'Or email directly:',
 			verifyFailed: 'Verification failed—please try submitting again.',
 			rateLimited:
 				'Too many messages sent recently (limit: 2 per 3 minutes). Please try again shortly.',
@@ -83,12 +74,8 @@ export const UI_COPY = {
 		skipToContent: 'Siirry pääsisältöön',
 		navLabel: 'Osiot',
 		close: 'Sulje',
-		switchLangLabel: 'EN — Vaihda englanniksi',
-		switchLangText: 'EN',
-		lightLabel: 'Vaalea',
-		darkLabel: 'Tumma',
-		switchToLight: 'Vaihda tilaan Vaalea',
-		switchToDark: 'Vaihda tilaan Tumma',
+		switchLangLabel: 'EN FI — Vaihda englanniksi',
+		darkModeLabel: 'Tumma tila',
 		copiedEmail: 'Sähköpostiosoite kopioitu',
 		copyEmailFailed: 'Sähköpostiosoitteen kopiointi epäonnistui',
 		tabs: {
@@ -98,12 +85,10 @@ export const UI_COPY = {
 			contact: { title: 'Viesti', hint: 'Lähetä suora viesti' }
 		},
 		overview: {
-			kicker: '01 / Yleiskatsaus',
 			ctaProjects: 'Katso projektit & kuvat',
 			ctaContact: 'Lähetä viesti'
 		},
 		projects: {
-			kicker: '02 / Projektit & kuvat',
 			heading: 'Valikoidut työt & kuvanäkymä',
 			expand: 'Suurenna',
 			galleryHeading: 'Kuvagalleria',
@@ -111,23 +96,19 @@ export const UI_COPY = {
 			empty: 'Ei julkaistuja projekteja vielä.'
 		},
 		stack: {
-			kicker: '03 / Teknologiat',
 			heading: 'Työkalut joihin luotan — ja miksi'
 		},
 		contact: {
-			kicker: '04 / Suora viesti',
 			heading: 'Ota yhteyttä suoraan',
 			nameLabel: 'Nimesi (valinnainen)',
 			contactLabel: 'Yhteystietosi',
 			contactHint: 'Sähköposti, @nimimerkki tai muu haluamasi yhteystapa.',
 			messageLabel: 'Viesti',
-			messageHint:
-				'Enintään 500 merkkiä. Tallennetaan suoraan ilman kolmannen osapuolen seurantaa.',
+			messageHint: 'Enintään 500 merkkiä.',
 			submit: 'Lähetä viesti',
 			verifying: 'Varmistetaan…',
 			sending: 'Lähetetään…',
 			success: 'Viesti lähetetty — kiitos yhteydenotosta.',
-			routeNotePrefix: 'Tai lähetä sähköpostia:',
 			verifyFailed: 'Varmistus epäonnistui — yritä lähettää uudelleen.',
 			rateLimited:
 				'Liian monta viestiä lyhyessä ajassa (raja: 2 viestiä / 3 min). Yritä hetken kuluttua uudelleen.',

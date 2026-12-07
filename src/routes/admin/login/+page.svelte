@@ -11,7 +11,7 @@ const { data }: { data: PageData } = $props();
 </svelte:head>
 
 <main class="login-wrap">
-	<section class="login-card">
+	<section class="stage-card login-card">
 		<div class="login-head">
 			<ShieldCheckIcon width={20} height={20} aria-hidden="true" />
 			<span>erez.ac / admin</span>
@@ -21,14 +21,14 @@ const { data }: { data: PageData } = $props();
 		<p class="sub">Restricted to the single allowlisted administrator Google account.</p>
 
 		{#if data.errorMessage}
-			<p class="err" role="alert">{data.errorMessage}</p>
+			<p class="stage-banner err" role="alert">{data.errorMessage}</p>
 		{/if}
 
 		<div class="actions">
 			{#if data.oauthReady}
 				<a href="/admin/auth/google" class="btn-solid full">Continue with Google</a>
 			{:else}
-				<p class="hint">
+				<p class="stage-well hint">
 					Configure <code>GOOGLE_OAUTH_CLIENT_ID</code> and <code>GOOGLE_OAUTH_CLIENT_SECRET</code> to
 					enable Google sign-in.
 				</p>
@@ -55,9 +55,6 @@ const { data }: { data: PageData } = $props();
 
 	.login-card {
 		inline-size: min(26rem, 100%);
-		background: var(--surface);
-		border: 1px solid var(--border-strong);
-		border-radius: 12px;
 		padding: 2rem;
 		display: grid;
 		gap: 1.15rem;
@@ -84,19 +81,10 @@ const { data }: { data: PageData } = $props();
 		font-size: 0.92rem;
 	}
 
-	.err {
-		padding: 0.65rem 0.85rem;
-		border: 1px solid var(--status-err);
-		border-radius: 8px;
-		font-size: 0.88rem;
-	}
-
 	.hint {
 		font-size: 0.84rem;
 		color: var(--ink-muted);
-		background: var(--tint);
 		padding: 0.75rem;
-		border-radius: 8px;
 	}
 
 	.actions {

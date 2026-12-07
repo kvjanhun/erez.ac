@@ -92,8 +92,8 @@ $effect(() => {
 		max-block-size: calc(100dvh - 3rem);
 		background: var(--surface);
 		color: var(--ink);
-		border: 1px solid var(--border-strong);
-		border-radius: 12px;
+		border: 1px solid var(--border);
+		border-radius: var(--radius-card);
 		padding: 0;
 		overflow: auto;
 		box-shadow: 0 30px 90px rgba(0, 0, 0, 0.45);
@@ -133,8 +133,8 @@ $effect(() => {
 
 	.lb-stage {
 		padding: 1.25rem;
-		background: var(--slab-deep);
-		color: var(--slab-ink);
+		background: var(--surface-recessed);
+		color: var(--ink);
 		display: grid;
 		place-items: center;
 		min-block-size: 18rem;
@@ -144,7 +144,7 @@ $effect(() => {
 		max-block-size: 68dvh;
 		inline-size: auto;
 		object-fit: contain;
-		border-radius: 6px;
+		border-radius: var(--radius-control);
 	}
 
 	.lb-placeholder {

@@ -19,17 +19,14 @@ let activeImage = $state<LightboxImage | null>(null);
 	<meta property="og:title" content={pageTitle} />
 </svelte:head>
 
-<section class="visuals-stack" aria-labelledby="projects-heading">
-	<div>
-		<p class="stage-kicker">{copy.projects.kicker}</p>
-		<h2 id="projects-heading" class="stage-h2">{copy.projects.heading}</h2>
-	</div>
+<section class="stage-stack" aria-labelledby="projects-heading">
+	<h2 id="projects-heading" class="stage-h2">{copy.projects.heading}</h2>
 
 	{#if projects.length === 0}
 		<p class="empty-msg">{copy.projects.empty}</p>
 	{:else}
 		{#each projects as project (project.id)}
-			<article class="showcase-card">
+			<article class="stage-card stage-card-flush showcase-card">
 				{#if project.images.length > 0}
 					<div class="media-grid" class:multi={project.images.length > 1}>
 						{#each project.images as img (img.id)}
@@ -73,15 +70,37 @@ let activeImage = $state<LightboxImage | null>(null);
 									width="76"
 									height="66"
 									rx="8"
-									stroke="rgba(246,243,236,0.35)"
+									stroke="var(--border-strong)"
 									stroke-width="1.5"
 								/>
-								<line x1="6" y1="24" x2="82" y2="24" stroke="rgba(246,243,236,0.28)" stroke-width="1.2" />
-								<circle cx="16" cy="16" r="2.2" fill="var(--accent)" />
-								<circle cx="24" cy="16" r="2.2" fill="rgba(246,243,236,0.35)" />
-								<rect x="18" y="36" width="28" height="24" rx="4" stroke="rgba(246,243,236,0.45)" stroke-width="1.4" />
-								<rect x="52" y="36" width="18" height="10" rx="3" fill="var(--accent)" />
-								<line x1="52" y1="54" x2="70" y2="54" stroke="rgba(246,243,236,0.4)" stroke-width="1.5" />
+								<line
+									x1="6"
+									y1="24"
+									x2="82"
+									y2="24"
+									stroke="var(--border-strong)"
+									stroke-width="1.2"
+								/>
+								<circle cx="16" cy="16" r="2.2" fill="var(--accent-on-surface)" />
+								<circle cx="24" cy="16" r="2.2" fill="var(--border-strong)" />
+								<rect
+									x="18"
+									y="36"
+									width="28"
+									height="24"
+									rx="4"
+									stroke="var(--border-strong)"
+									stroke-width="1.4"
+								/>
+								<rect x="52" y="36" width="18" height="10" rx="3" fill="var(--accent-on-surface)" />
+								<line
+									x1="52"
+									y1="54"
+									x2="70"
+									y2="54"
+									stroke="var(--border-strong)"
+									stroke-width="1.5"
+								/>
 							</svg>
 						</div>
 					</div>
@@ -141,20 +160,8 @@ let activeImage = $state<LightboxImage | null>(null);
 <ImageLightbox image={activeImage} closeLabel={copy.close} onClose={() => (activeImage = null)} />
 
 <style>
-	.visuals-stack {
-		display: grid;
-		gap: 1.75rem;
-	}
-
 	.empty-msg {
 		color: var(--ink-muted);
-	}
-
-	.showcase-card {
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 12px;
-		overflow: hidden;
 	}
 
 	.media-grid {
@@ -172,7 +179,7 @@ let activeImage = $state<LightboxImage | null>(null);
 		position: relative;
 		border: none;
 		padding: 0;
-		background: var(--slab-deep);
+		background: var(--surface-recessed);
 		cursor: pointer;
 		display: block;
 		inline-size: 100%;
@@ -202,14 +209,15 @@ let activeImage = $state<LightboxImage | null>(null);
 	}
 
 	.fallback-plate {
-		background: var(--slab-deep);
-		color: var(--slab-ink);
-		padding: clamp(1.4rem, 3.2vw, 2.25rem);
+		background: var(--surface-recessed);
+		color: var(--ink);
+		border-block-end: 1px solid var(--border);
+		padding: var(--card-pad);
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
 		gap: 1.5rem;
-		min-block-size: 12rem;
+		min-block-size: 11rem;
 	}
 
 	.plate-row {
@@ -217,7 +225,7 @@ let activeImage = $state<LightboxImage | null>(null);
 		justify-content: space-between;
 		font-family: var(--font-mono);
 		font-size: 0.7rem;
-		opacity: 0.6;
+		color: var(--ink-muted);
 	}
 
 	.plate-mid {
@@ -235,7 +243,7 @@ let activeImage = $state<LightboxImage | null>(null);
 	}
 
 	.showcase-meta {
-		padding: 1.35rem 1.5rem;
+		padding: var(--card-pad);
 		display: grid;
 		gap: 0.85rem;
 	}
@@ -293,13 +301,13 @@ let activeImage = $state<LightboxImage | null>(null);
 
 	.gallery-tile {
 		border: 1px solid var(--border);
-		border-radius: 10px;
+		border-radius: var(--radius-card);
 		aspect-ratio: 4 / 3;
 		overflow: hidden;
 		padding: 0;
 		cursor: pointer;
 		position: relative;
-		background: var(--slab-deep);
+		background: var(--surface-recessed);
 	}
 
 	.gallery-img {

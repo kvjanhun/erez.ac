@@ -35,10 +35,7 @@ const firstError = $derived(
 
 <section class="panel">
 	<div class="head">
-		<div>
-			<p class="stage-kicker">Site Profile</p>
-			<h1 class="stage-h2">Identity &amp; Overview Copy</h1>
-		</div>
+		<h1 class="stage-h2">Identity &amp; Overview Copy</h1>
 		<span class="stamp">lastmod: {updatedAt.slice(0, 19).replace('T', ' ')}Z</span>
 	</div>
 
