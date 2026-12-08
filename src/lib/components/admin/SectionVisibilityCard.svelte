@@ -2,16 +2,12 @@
 import { enhance } from '$app/forms';
 import type { SectionVisibility } from '$lib/schemas/content';
 import type { ToggleableSection } from '$lib/sections';
-
-interface SectionFeedback {
-	saved?: string;
-	error?: string;
-	updatedAt?: string;
-}
+import type { AdminFeedback } from './confirm.svelte';
+import { createQueuedToggle } from './queued-toggle.svelte';
 
 interface Props {
 	sections: SectionVisibility;
-	onFeedback: (fb: SectionFeedback) => void;
+	onFeedback: (fb: AdminFeedback) => void;
 }
 
 const { sections, onFeedback }: Props = $props();
@@ -45,25 +41,21 @@ const sectionItems: ReadonlyArray<{
 ];
 
 let formEl = $state<HTMLFormElement | undefined>();
-let saving = $state(false);
-let pendingSubmit = false;
 // svelte-ignore state_referenced_locally
 let draft = $state<SectionVisibility>({ ...sections });
 
+const queue = createQueuedToggle({
+	getForm: () => formEl,
+	fallbackError: 'Could not save section visibility.',
+	onFeedback: (fb) => onFeedback(fb)
+});
+
 $effect(() => {
 	const next = { ...sections };
-	if (!saving && !pendingSubmit) {
+	if (!queue.isBusy) {
 		draft = next;
 	}
 });
-
-function handleToggle() {
-	if (saving) {
-		pendingSubmit = true;
-		return;
-	}
-	formEl?.requestSubmit();
-}
 </script>
 
 <article id="public-sections" class="card visibility-card">
@@ -83,40 +75,7 @@ function handleToggle() {
 		method="POST"
 		action="?/saveSections"
 		class="toggle-list"
-		use:enhance={() => {
-			saving = true;
-			return async ({ result, update }) => {
-				if (pendingSubmit && formEl) {
-					pendingSubmit = false;
-					formEl.requestSubmit();
-					return;
-				}
-
-				let requeued = false;
-				try {
-					await update({ reset: false });
-				} finally {
-					if (pendingSubmit && formEl) {
-						pendingSubmit = false;
-						requeued = true;
-						formEl.requestSubmit();
-					} else {
-						saving = false;
-					}
-				}
-
-				if (requeued) return;
-
-				if (result.type === 'success' && result.data) {
-					onFeedback(result.data as SectionFeedback);
-				} else if (result.type === 'failure') {
-					const data = result.data as SectionFeedback | undefined;
-					onFeedback({ error: data?.error ?? 'Could not save section visibility.' });
-				} else if (result.type === 'error') {
-					onFeedback({ error: 'Could not save section visibility.' });
-				}
-			};
-		}}
+		use:enhance={queue.enhance}
 	>
 		{#each sectionItems as item (item.key)}
 			{@const isEnabled = draft[item.key]}
@@ -140,7 +99,7 @@ function handleToggle() {
 						class="cms-switch"
 						{...switchAttr}
 						bind:checked={draft[item.key]}
-						onchange={handleToggle}
+						onchange={queue.submit}
 					/>
 				</span>
 			</label>
@@ -223,21 +182,7 @@ function handleToggle() {
 		gap: 0.65rem;
 	}
 
-	.state-pill {
-		font-family: var(--font-mono);
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		padding: 0.16rem 0.5rem;
-		border-radius: 999px;
-		border: 1px solid var(--status-ok);
-		background: color-mix(in oklab, var(--status-ok) 12%, var(--surface));
-		color: var(--ink);
-	}
-
-	.state-pill.is-off {
-		border-color: var(--border-strong);
+	.toggle-row .state-pill.is-off {
 		background: var(--surface);
-		color: var(--ink-muted);
 	}
 </style>

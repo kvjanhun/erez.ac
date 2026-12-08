@@ -61,7 +61,7 @@ Pushing to `main` triggers `.github/workflows/deploy.yml`, which re-runs all ver
 - `erez-indexnow-key` (optional; mounted when `INDEXNOW_SECRET_NAME` is configured)
 
 ### Firestore Message Retention (1-Year Native TTL)
-Contact messages older than 1 year (365 days) are automatically deleted by the application on inbox reads, updates, and throttled contact-form sweeps (and legacy Firestore messages missing `expireAt` are lazily backfilled on read). To ensure expired messages are also deleted automatically by GCP during zero-traffic periods, enable the one-time Firestore TTL policy on `messages.expireAt`:
+Contact messages older than 1 year (365 days) are automatically deleted by the application on inbox reads and read-state updates (and legacy Firestore messages missing `expireAt` are lazily backfilled on read). To ensure expired messages are also deleted automatically by GCP during zero-traffic periods, enable the one-time Firestore TTL policy on `messages.expireAt`:
 
 ```bash
 gcloud firestore fields ttls update expireAt \

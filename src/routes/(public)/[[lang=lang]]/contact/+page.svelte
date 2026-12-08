@@ -1,10 +1,10 @@
 <script lang="ts">
+import { enhance } from '$app/forms';
 import {
 	consumeAltchaPayload,
 	prefetchAltchaChallenge,
 	resetAltchaClientCache
 } from '$lib/client/altcha';
-import { resetNativeForm } from '$lib/client/forms';
 import { UI_COPY, localePath } from '$lib/i18n/ui';
 import {
 	CONTACT_MAX_LENGTH,
@@ -13,48 +13,37 @@ import {
 	MESSAGE_MIN_LENGTH,
 	NAME_MAX_LENGTH
 } from '$lib/messaging/contact';
-import { superForm } from 'sveltekit-superforms';
 import SendIcon from '~icons/hugeicons/sent';
 import CheckIcon from '~icons/hugeicons/tick-02';
-import type { PageData } from './$types';
+import type { ActionData, PageData } from './$types';
 
-const { data }: { data: PageData } = $props();
+const { data, form }: { data: PageData; form: ActionData } = $props();
 const copy = $derived(UI_COPY[data.locale]);
 
 let verifying = $state(false);
+let submitting = $state(false);
 let clientError = $state('');
+let hideFormResult = $state(false);
 
-// svelte-ignore state_referenced_locally
-const { form, errors, message, submitting, enhance } = superForm(data.form, {
-	onSubmit: async ({ formData, cancel }) => {
-		clientError = '';
-		verifying = true;
-		try {
-			const payload = await consumeAltchaPayload();
-			formData.set('altcha', payload);
-		} catch {
-			resetAltchaClientCache();
-			clientError = copy.contact.verifyFailed;
-			cancel();
-		} finally {
-			verifying = false;
-		}
-	},
-	onUpdate: ({ form: updatedForm, result, formElement }) => {
-		if (result.type === 'success' && updatedForm.valid) {
-			resetNativeForm(formElement);
-		}
-	},
-	onError: () => {
-		resetAltchaClientCache();
-		clientError = copy.contact.sendFailed;
-	}
+let nameValue = $derived(form && 'values' in form && form.values ? form.values.name : '');
+let contactValue = $derived(form && 'values' in form && form.values ? form.values.contact : '');
+let messageValue = $derived(form && 'values' in form && form.values ? form.values.message : '');
+
+$effect(() => {
+	void data.locale;
+	clientError = '';
+	hideFormResult = false;
 });
 
-const messageLength = $derived($form.message.length);
+const fieldErrors = $derived(!hideFormResult && form && 'errors' in form ? form.errors : undefined);
+const serverError = $derived(!hideFormResult && form && 'error' in form ? form.error : undefined);
+const alertError = $derived(clientError || serverError || '');
+const showSuccess = $derived(
+	!hideFormResult && !alertError && Boolean(form && 'ok' in form && form.ok)
+);
+const messageLength = $derived(messageValue.length);
 const nearLimit = $derived(messageLength >= MESSAGE_MAX_LENGTH - 50);
-const isBusy = $derived(verifying || $submitting);
-const alertError = $derived(clientError || $message?.error || '');
+const isBusy = $derived(verifying || submitting);
 
 function handleFieldInteraction() {
 	prefetchAltchaChallenge();
@@ -65,7 +54,7 @@ function handleFieldInteraction() {
 	<h1 id="contact-heading" class="stage-h2">{copy.contact.heading}</h1>
 
 	<div class="stage-card msg-shell">
-		{#if $message?.ok}
+		{#if showSuccess}
 			<div class="stage-banner ok" role="status" aria-live="polite">
 				<CheckIcon width={16} height={16} aria-hidden="true" />
 				<span>{copy.contact.success}</span>
@@ -78,13 +67,62 @@ function handleFieldInteraction() {
 			</div>
 		{/if}
 
+		<noscript>
+			<div class="stage-banner err" role="note">
+				<span>{copy.contact.noscriptHint}</span>
+			</div>
+		</noscript>
+
 		<form
 			method="POST"
 			class="msg-form"
 			aria-labelledby="contact-heading"
 			data-form-type="other"
 			onfocusin={handleFieldInteraction}
-			use:enhance
+			use:enhance={async ({ formData, cancel }) => {
+				clientError = '';
+				hideFormResult = true;
+				verifying = true;
+				try {
+					const payload = await consumeAltchaPayload();
+					formData.set('altcha', payload);
+				} catch {
+					resetAltchaClientCache();
+					clientError = copy.contact.verifyFailed;
+					cancel();
+					return;
+				} finally {
+					verifying = false;
+				}
+
+				submitting = true;
+				return async ({ result, update }) => {
+					submitting = false;
+					if (result.type === 'success') {
+						await update({ reset: true });
+						hideFormResult = false;
+						nameValue = '';
+						contactValue = '';
+						messageValue = '';
+						return;
+					}
+					if (result.type === 'failure') {
+						resetAltchaClientCache();
+						await update({ reset: false });
+						hideFormResult = false;
+						return;
+					}
+					if (result.type === 'redirect') {
+						await update({ reset: false });
+						hideFormResult = false;
+						return;
+					}
+					// Handles both ActionResult `type: 'error'` and non-ActionResult error JSON
+					// (e.g. SvelteKit's 403 CSRF `{ message }` response where `result.type` is undefined).
+					resetAltchaClientCache();
+					clientError = copy.contact.sendFailed;
+				};
+			}}
 		>
 			<!-- Honeypot anti-spam trap -->
 			<div class="visually-hidden" aria-hidden="true">
@@ -98,7 +136,6 @@ function handleFieldInteraction() {
 					data-1p-ignore
 					data-lpignore="true"
 					data-bwignore
-					bind:value={$form.website}
 				/>
 			</div>
 
@@ -115,12 +152,12 @@ function handleFieldInteraction() {
 						data-1p-ignore
 						data-lpignore="true"
 						data-bwignore
-						aria-invalid={$errors.name ? 'true' : 'false'}
-						aria-describedby={$errors.name ? 'name-err' : undefined}
-						bind:value={$form.name}
+						aria-invalid={fieldErrors?.name ? 'true' : 'false'}
+						aria-describedby={fieldErrors?.name ? 'name-err' : undefined}
+						bind:value={nameValue}
 					/>
-					{#if $errors.name}
-						<span id="name-err" class="field-err">{$errors.name[0]}</span>
+					{#if fieldErrors?.name}
+						<span id="name-err" class="field-err">{fieldErrors.name}</span>
 					{/if}
 				</div>
 
@@ -144,12 +181,12 @@ function handleFieldInteraction() {
 						data-lpignore="true"
 						data-bwignore
 						required
-						aria-invalid={$errors.contact ? 'true' : 'false'}
-						aria-describedby={$errors.contact ? 'contact-hint contact-err' : 'contact-hint'}
-						bind:value={$form.contact}
+						aria-invalid={fieldErrors?.contact ? 'true' : 'false'}
+						aria-describedby={fieldErrors?.contact ? 'contact-hint contact-err' : 'contact-hint'}
+						bind:value={contactValue}
 					/>
-					{#if $errors.contact}
-						<span id="contact-err" class="field-err">{$errors.contact[0]}</span>
+					{#if fieldErrors?.contact}
+						<span id="contact-err" class="field-err">{fieldErrors.contact}</span>
 					{/if}
 				</div>
 			</div>
@@ -170,28 +207,28 @@ function handleFieldInteraction() {
 					rows="5"
 					minlength={MESSAGE_MIN_LENGTH}
 					maxlength={MESSAGE_MAX_LENGTH}
-					aria-invalid={$errors.message ? 'true' : 'false'}
-					aria-describedby={$errors.message
+					aria-invalid={fieldErrors?.message ? 'true' : 'false'}
+					aria-describedby={fieldErrors?.message
 						? 'msg-hint msg-counter msg-err'
 						: 'msg-hint msg-counter'}
 					data-1p-ignore
 					data-lpignore="true"
 					data-bwignore
 					required
-					bind:value={$form.message}
+					bind:value={messageValue}
 				></textarea>
-				{#if $errors.message}
-					<span id="msg-err" class="field-err">{$errors.message[0]}</span>
+				{#if fieldErrors?.message}
+					<span id="msg-err" class="field-err">{fieldErrors.message}</span>
 				{/if}
 			</div>
 
 			<div class="form-foot">
-				<button type="submit" class="btn-solid" disabled={isBusy}>
+				<button type="submit" class="btn-solid" disabled={isBusy} aria-busy={isBusy}>
 					<SendIcon width={15} height={15} aria-hidden="true" />
 					<span>
 						{#if verifying}
 							{copy.contact.verifying}
-						{:else if $submitting}
+						{:else if submitting}
 							{copy.contact.sending}
 						{:else}
 							{copy.contact.submit}

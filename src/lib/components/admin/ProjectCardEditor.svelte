@@ -1,46 +1,71 @@
 <script lang="ts">
-import { enhance as kitEnhance } from '$app/forms';
+import { enhance } from '$app/forms';
 import type { Project } from '$lib/schemas/content';
-import type { ProjectFormInput } from '$lib/schemas/forms';
-import { type SuperValidated, superForm } from 'sveltekit-superforms';
 import TrashIcon from '~icons/hugeicons/delete-02';
 import ProjectImageEditor from './ProjectImageEditor.svelte';
-import type { ConfirmEnhance } from './confirm.svelte';
+import {
+	type AdminFeedback,
+	type ConfirmEnhance,
+	getUnexpectedActionError
+} from './confirm.svelte';
 
 interface Props {
 	project: Project;
-	projectForm: SuperValidated<ProjectFormInput, App.Superforms.Message>;
 	confirmAction: ConfirmEnhance;
-	onFeedback: (fb: App.Superforms.Message | null) => void;
+	onFeedback: (fb: AdminFeedback | null) => void;
 }
 
-const { project, projectForm, confirmAction, onFeedback }: Props = $props();
+const { project, confirmAction, onFeedback }: Props = $props();
 
-// svelte-ignore state_referenced_locally
-const { form, errors, submitting, enhance } = superForm(projectForm, {
-	id: project.id,
-	resetForm: false,
-	onSubmit() {
-		onFeedback(null);
-	},
-	onUpdated({ form: f }) {
-		if (f.message) onFeedback(f.message);
-	},
-	onError({ result }) {
-		onFeedback({
-			error: result.error?.message || 'Could not save project. Please try again.'
-		});
-	}
-});
+let title = $derived(project.title);
+let url = $derived(project.url ?? '');
+let urlLabel = $derived(project.urlLabel ?? '');
+let sortOrder = $derived(project.sortOrder);
+let published = $derived(project.published);
+let summaryEn = $derived(project.summary.en);
+let summaryFi = $derived(project.summary.fi);
+let saving = $state(false);
+let fieldErrors = $state<{ title?: string; url?: string }>({});
 </script>
 
 <article class="card">
-	<form method="POST" action="?/saveProject" class="grid" use:enhance>
-		<input type="hidden" name="id" bind:value={$form.id} />
+	<form
+		method="POST"
+		action="?/saveProject"
+		class="grid"
+		use:enhance={() => {
+			onFeedback(null);
+			fieldErrors = {};
+			saving = true;
+			return async ({ result, update }) => {
+				saving = false;
+				const unexpectedErr = getUnexpectedActionError(
+					result,
+					'Could not save project. Please try again.'
+				);
+				if (unexpectedErr) {
+					onFeedback({ error: unexpectedErr });
+					return;
+				}
+				await update({ reset: false });
+				if (result.type === 'success' && result.data) {
+					onFeedback(result.data as AdminFeedback);
+				} else if (result.type === 'failure' && result.data) {
+					const data = result.data as {
+						error?: string;
+						fieldErrors?: { title?: string; url?: string };
+					};
+					fieldErrors = data.fieldErrors ?? {};
+					if (data.error) onFeedback({ error: data.error });
+				}
+			};
+		}}
+	>
+		<input type="hidden" name="id" value={project.id} />
 		<div class="row-head">
 			<strong>{project.title} <code>({project.id})</code></strong>
 			<label class="check-label">
-				<input type="checkbox" name="published" bind:checked={$form.published} />
+				<input type="checkbox" name="published" bind:checked={published} />
 				Published
 			</label>
 		</div>
@@ -48,13 +73,25 @@ const { form, errors, submitting, enhance } = superForm(projectForm, {
 		<div class="four-col">
 			<div class="field">
 				<label for={`title-${project.id}`}>Title</label>
-				<input id={`title-${project.id}`} name="title" bind:value={$form.title} required />
-				{#if $errors.title}<span class="field-error">{$errors.title[0]}</span>{/if}
+				<input
+					id={`title-${project.id}`}
+					name="title"
+					bind:value={title}
+					aria-invalid={fieldErrors.title ? 'true' : undefined}
+					required
+				/>
+				{#if fieldErrors.title}<span class="field-error">{fieldErrors.title}</span>{/if}
 			</div>
 			<div class="field">
 				<label for={`url-${project.id}`}>URL</label>
-				<input id={`url-${project.id}`} name="url" type="url" bind:value={$form.url} />
-				{#if $errors.url}<span class="field-error">{$errors.url[0]}</span>{/if}
+				<input
+					id={`url-${project.id}`}
+					name="url"
+					type="url"
+					bind:value={url}
+					aria-invalid={fieldErrors.url ? 'true' : undefined}
+				/>
+				{#if fieldErrors.url}<span class="field-error">{fieldErrors.url}</span>{/if}
 			</div>
 			<div class="field">
 				<label for={`url-label-${project.id}`}>URL Label</label>
@@ -63,7 +100,7 @@ const { form, errors, submitting, enhance } = superForm(projectForm, {
 					name="urlLabel"
 					type="text"
 					placeholder="sanakenno.fi"
-					bind:value={$form.urlLabel}
+					bind:value={urlLabel}
 				/>
 			</div>
 			<div class="field">
@@ -73,7 +110,7 @@ const { form, errors, submitting, enhance } = superForm(projectForm, {
 					name="sortOrder"
 					type="number"
 					min="0"
-					bind:value={$form.sortOrder}
+					bind:value={sortOrder}
 				/>
 			</div>
 		</div>
@@ -81,16 +118,18 @@ const { form, errors, submitting, enhance } = superForm(projectForm, {
 		<div class="two-col">
 			<div class="field">
 				<label for={`sum-en-${project.id}`}>Summary (EN)</label>
-				<textarea id={`sum-en-${project.id}`} name="summaryEn" rows="3" bind:value={$form.summaryEn} required></textarea>
+				<textarea id={`sum-en-${project.id}`} name="summaryEn" rows="3" bind:value={summaryEn} required></textarea>
 			</div>
 			<div class="field">
 				<label for={`sum-fi-${project.id}`}>Summary (FI)</label>
-				<textarea id={`sum-fi-${project.id}`} name="summaryFi" rows="3" bind:value={$form.summaryFi} required></textarea>
+				<textarea id={`sum-fi-${project.id}`} name="summaryFi" rows="3" bind:value={summaryFi} required></textarea>
 			</div>
 		</div>
 
 		<div class="btn-row">
-			<button type="submit" class="btn-solid" disabled={$submitting}>Save Project</button>
+			<button type="submit" class="btn-solid" disabled={saving} aria-busy={saving}>
+				Save Project
+			</button>
 		</div>
 	</form>
 
@@ -100,9 +139,25 @@ const { form, errors, submitting, enhance } = superForm(projectForm, {
 		method="POST"
 		action="?/deleteProject"
 		class="btn-row"
-		use:kitEnhance={confirmAction(
-			`Delete "${project.title}"?`,
-			'This permanently deletes the project and all uploaded screenshots attached to it.'
+		use:enhance={confirmAction(
+			() => ({
+				title: `Delete "${project.title}"?`,
+				message: 'This permanently deletes the project and all uploaded screenshots attached to it.'
+			}),
+			() => {
+				onFeedback(null);
+				return async ({ result, update }) => {
+					const unexpectedErr = getUnexpectedActionError(result, 'Could not delete project.');
+					if (unexpectedErr) {
+						onFeedback({ error: unexpectedErr });
+						return;
+					}
+					await update();
+					if ((result.type === 'success' || result.type === 'failure') && result.data) {
+						onFeedback(result.data as AdminFeedback);
+					}
+				};
+			}
 		)}
 	>
 		<input type="hidden" name="id" value={project.id} />

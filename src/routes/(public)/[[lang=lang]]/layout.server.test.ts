@@ -19,8 +19,7 @@ function makeStubStore(): ContentStore {
 		setMessageRead: async () => false,
 		setMessagesRead: async () => 0,
 		deleteMessage: async () => {},
-		deleteMessages: async () => 0,
-		purgeExpiredMessages: async () => 0
+		deleteMessages: async () => 0
 	};
 }
 

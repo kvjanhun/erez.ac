@@ -150,7 +150,7 @@ export class LocalJsonContentStore implements ContentStore {
 				data.messages = retained;
 				await this.writeAll(data);
 			}
-			return [...retained].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+			return [...retained].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 		});
 	}
 
@@ -235,19 +235,6 @@ export class LocalJsonContentStore implements ContentStore {
 			data.messages = data.messages.filter((m) => !targetIds.has(m.id));
 			const deleted = before - data.messages.length;
 			if (deleted > 0) {
-				await this.writeAll(data);
-			}
-			return deleted;
-		});
-	}
-
-	purgeExpiredMessages(now = Date.now()): Promise<number> {
-		return this.enqueue(async () => {
-			const data = await this.readAll();
-			const retained = data.messages.filter((m) => !isMessageExpired(m.createdAt, now));
-			const deleted = data.messages.length - retained.length;
-			if (deleted > 0) {
-				data.messages = retained;
 				await this.writeAll(data);
 			}
 			return deleted;

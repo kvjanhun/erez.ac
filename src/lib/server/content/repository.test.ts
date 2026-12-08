@@ -1,13 +1,12 @@
-import type { SiteContent } from '$lib/schemas/content';
+import type { ContactMessage, SiteContent } from '$lib/schemas/content';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getAdminRequestMessages, getAdminRequestSite } from './admin-request';
 import { createDefaultContent } from './defaults';
 import {
 	type ContentStore,
-	MESSAGE_PURGE_INTERVAL_MS,
 	getCachedSiteContent,
 	getFreshSiteContent,
 	invalidateContentCache,
-	purgeExpiredMessagesIfDue,
 	setContentStoreForTests
 } from './repository';
 
@@ -23,7 +22,7 @@ function createDeferred<T>() {
 
 function createStubStore(
 	getSiteContent: () => Promise<SiteContent>,
-	purgeExpiredMessages?: (now?: number) => Promise<number>
+	getMessages?: () => Promise<ContactMessage[]>
 ): ContentStore {
 	const unimplemented = async () => {
 		throw new Error('Unexpected store method call in cache test');
@@ -37,13 +36,12 @@ function createStubStore(
 		deleteGalleryItem: unimplemented,
 		saveStackGroup: unimplemented,
 		deleteStackGroup: unimplemented,
-		getMessages: unimplemented,
+		getMessages: getMessages ?? unimplemented,
 		saveMessage: unimplemented,
 		setMessageRead: unimplemented,
 		setMessagesRead: unimplemented,
 		deleteMessage: unimplemented,
-		deleteMessages: unimplemented,
-		purgeExpiredMessages: purgeExpiredMessages ?? unimplemented
+		deleteMessages: unimplemented
 	};
 }
 
@@ -137,43 +135,26 @@ describe('content repository cache invalidation', () => {
 		expect((await getCachedSiteContent()).profile.name).toBe('Recovered');
 		expect(getSiteContent).toHaveBeenCalledTimes(2);
 	});
-});
 
-describe('throttled message expiration sweep', () => {
-	it('coalesces concurrent sweeps, throttles within the interval, and retries after errors', async () => {
-		const firstPurge = createDeferred<number>();
-		const purgeExpiredMessages = vi
-			.fn<(now?: number) => Promise<number>>()
-			.mockReturnValueOnce(firstPurge.promise)
-			.mockRejectedValueOnce(new Error('Transient purge failure'))
-			.mockResolvedValueOnce(3);
+	it('coalesces parallel admin layout + page reads within a single request without sharing across requests', async () => {
+		const getSiteContent = vi.fn(async () => createDefaultContent());
+		const getMessages = vi.fn(async (): Promise<ContactMessage[]> => []);
+		setContentStoreForTests(createStubStore(getSiteContent, getMessages));
 
-		setContentStoreForTests(
-			createStubStore(async () => createDefaultContent(), purgeExpiredMessages)
-		);
+		const req1Locals: App.Locals = { admin: { email: 'hello@erez.ac', exp: 9_999_999_999 } };
+		const req2Locals: App.Locals = { admin: { email: 'hello@erez.ac', exp: 9_999_999_999 } };
 
-		const t0 = Date.parse('2026-12-08T12:00:00.000Z');
-		const p1 = purgeExpiredMessagesIfDue(t0);
-		const p2 = purgeExpiredMessagesIfDue(t0 + 1000);
-		expect(purgeExpiredMessages).toHaveBeenCalledTimes(1);
+		await Promise.all([
+			getAdminRequestSite(req1Locals),
+			getAdminRequestSite(req1Locals),
+			getAdminRequestMessages(req1Locals),
+			getAdminRequestMessages(req1Locals)
+		]);
+		expect(getSiteContent).toHaveBeenCalledTimes(1);
+		expect(getMessages).toHaveBeenCalledTimes(1);
 
-		firstPurge.resolve(2);
-		expect(await p1).toBe(2);
-		expect(await p2).toBe(2);
-
-		// Within the 6-hour interval: skipped with zero store hits
-		expect(await purgeExpiredMessagesIfDue(t0 + MESSAGE_PURGE_INTERVAL_MS - 1)).toBe(0);
-		expect(purgeExpiredMessages).toHaveBeenCalledTimes(1);
-
-		// Once the interval elapses, a transient failure logs cleanly and does not advance the throttle
-		const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-		const t1 = t0 + MESSAGE_PURGE_INTERVAL_MS;
-		expect(await purgeExpiredMessagesIfDue(t1)).toBe(0);
-		expect(errSpy).toHaveBeenCalledTimes(1);
-		errSpy.mockRestore();
-
-		// Immediate retry after failure succeeds
-		expect(await purgeExpiredMessagesIfDue(t1 + 1000)).toBe(3);
-		expect(purgeExpiredMessages).toHaveBeenCalledTimes(3);
+		await Promise.all([getAdminRequestSite(req2Locals), getAdminRequestMessages(req2Locals)]);
+		expect(getSiteContent).toHaveBeenCalledTimes(2);
+		expect(getMessages).toHaveBeenCalledTimes(2);
 	});
 });

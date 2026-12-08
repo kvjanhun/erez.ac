@@ -1,15 +1,18 @@
 <script lang="ts">
-import { enhance as kitEnhance } from '$app/forms';
-import { resetNativeForm } from '$lib/client/forms';
+import { enhance } from '$app/forms';
 import type { Project } from '$lib/schemas/content';
 import TrashIcon from '~icons/hugeicons/delete-02';
 import UploadIcon from '~icons/hugeicons/upload-04';
-import type { ConfirmEnhance } from './confirm.svelte';
+import {
+	type AdminFeedback,
+	type ConfirmEnhance,
+	getUnexpectedActionError
+} from './confirm.svelte';
 
 interface Props {
 	project: Project;
 	confirmAction: ConfirmEnhance;
-	onFeedback: (fb: App.Superforms.Message | null) => void;
+	onFeedback: (fb: AdminFeedback | null) => void;
 }
 
 const { project, confirmAction, onFeedback }: Props = $props();
@@ -27,7 +30,7 @@ function setImageSaving(imageId: string, saving: boolean) {
 	savingImageIds = next;
 }
 
-function extractActionMessage(data: unknown): App.Superforms.Message | null {
+function extractActionMessage(data: unknown): AdminFeedback | null {
 	if (!data || typeof data !== 'object') return null;
 	if ('error' in data && typeof data.error === 'string') return { error: data.error };
 	if ('saved' in data && typeof data.saved === 'string') return { saved: data.saved };
@@ -47,9 +50,29 @@ function extractActionMessage(data: unknown): App.Superforms.Message | null {
 						<form
 							method="POST"
 							action="?/removeImage"
-							use:kitEnhance={confirmAction(
-								'Remove project image?',
-								`This removes the screenshot from "${project.title}" and deletes the uploaded file.`
+							use:enhance={confirmAction(
+								() => ({
+									title: 'Remove project image?',
+									message: `This removes the screenshot from "${project.title}" and deletes the uploaded file.`
+								}),
+								() => {
+									onFeedback(null);
+									return async ({ result, update }) => {
+										const unexpectedErr = getUnexpectedActionError(
+											result,
+											'Could not remove image.'
+										);
+										if (unexpectedErr) {
+											onFeedback({ error: unexpectedErr });
+											return;
+										}
+										await update();
+										if (result.type === 'success' || result.type === 'failure') {
+											const fb = extractActionMessage(result.data);
+											if (fb) onFeedback(fb);
+										}
+									};
+								}
 							)}
 						>
 							<input type="hidden" name="projectId" value={project.id} />
@@ -66,19 +89,23 @@ function extractActionMessage(data: unknown): App.Superforms.Message | null {
 						method="POST"
 						action="?/updateImage"
 						class="img-fields"
-						use:kitEnhance={() => {
+						use:enhance={() => {
 							onFeedback(null);
 							setImageSaving(img.id, true);
 							return async ({ result, update }) => {
 								setImageSaving(img.id, false);
+								const unexpectedErr = getUnexpectedActionError(
+									result,
+									'Could not update image details.'
+								);
+								if (unexpectedErr) {
+									onFeedback({ error: unexpectedErr });
+									return;
+								}
 								await update({ reset: false });
 								if (result.type === 'success' || result.type === 'failure') {
 									const fb = extractActionMessage(result.data);
 									if (fb) onFeedback(fb);
-								} else if (result.type === 'error') {
-									onFeedback({
-										error: result.error?.message || 'Could not update image details.'
-									});
 								}
 							};
 						}}
@@ -133,7 +160,12 @@ function extractActionMessage(data: unknown): App.Superforms.Message | null {
 						</div>
 
 						<div class="btn-row">
-							<button type="submit" class="btn-solid tiny" disabled={savingImageIds.has(img.id)}>
+							<button
+								type="submit"
+								class="btn-solid tiny"
+								disabled={savingImageIds.has(img.id)}
+								aria-busy={savingImageIds.has(img.id)}
+							>
 								<span>Save Image</span>
 								<span class="visually-hidden">({img.alt.en})</span>
 							</button>
@@ -151,22 +183,20 @@ function extractActionMessage(data: unknown): App.Superforms.Message | null {
 			enctype="multipart/form-data"
 			class="grid upload-form"
 			class:has-existing={project.images.length > 0}
-			use:kitEnhance={({ formElement }) => {
+			use:enhance={() => {
 				onFeedback(null);
 				uploading = true;
 				return async ({ result, update }) => {
 					uploading = false;
-					await update();
-					if (result.type === 'success') {
-						resetNativeForm(formElement);
+					const unexpectedErr = getUnexpectedActionError(result, 'Image upload failed.');
+					if (unexpectedErr) {
+						onFeedback({ error: unexpectedErr });
+						return;
 					}
+					await update({ reset: result.type === 'success' });
 					if (result.type === 'success' || result.type === 'failure') {
 						const fb = extractActionMessage(result.data);
 						if (fb) onFeedback(fb);
-					} else if (result.type === 'error') {
-						onFeedback({
-							error: result.error?.message || 'Image upload failed.'
-						});
 					}
 				};
 			}}
@@ -203,7 +233,7 @@ function extractActionMessage(data: unknown): App.Superforms.Message | null {
 				</div>
 			</div>
 			<div class="btn-row">
-				<button type="submit" class="btn-ghost" disabled={uploading}>
+				<button type="submit" class="btn-ghost" disabled={uploading} aria-busy={uploading}>
 					<UploadIcon width={14} height={14} aria-hidden="true" />
 					Upload Image
 				</button>

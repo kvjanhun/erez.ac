@@ -1,12 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { projectSchema } from '$lib/schemas/content';
-import {
-	projectFormSchema,
-	projectImageMetadataSchema,
-	projectToFormData,
-	zodAdapter
-} from '$lib/schemas/forms';
+import { projectSchema, slugIdSchema } from '$lib/schemas/content';
+import { projectFormSchema, projectImageMetadataSchema } from '$lib/schemas/forms';
 import { requireAdmin } from '$lib/server/auth/session';
+import { getAdminRequestSite } from '$lib/server/content/admin-request';
 import {
 	getContentStore,
 	getFreshSiteContent,
@@ -14,58 +10,127 @@ import {
 } from '$lib/server/content/repository';
 import { deleteImageAsset, uploadImageAsset } from '$lib/server/media/uploader';
 import { notifySearchEngines } from '$lib/server/seo/indexnow';
-import { fail, message, superValidate } from 'sveltekit-superforms';
+import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_PROJECT_IMAGES = 6;
 
+function parseProjectForm(fd: FormData) {
+	return projectFormSchema.safeParse({
+		id: String(fd.get('id') ?? ''),
+		title: String(fd.get('title') ?? ''),
+		url: String(fd.get('url') ?? ''),
+		urlLabel: String(fd.get('urlLabel') ?? ''),
+		summaryEn: String(fd.get('summaryEn') ?? ''),
+		summaryFi: String(fd.get('summaryFi') ?? ''),
+		sortOrder: fd.get('sortOrder') ?? 0,
+		published: fd.get('published') === 'on' || fd.get('published') === 'true'
+	});
+}
+
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAdmin(locals);
-	const { projects } = await getFreshSiteContent();
-	const projectForms = await Promise.all(
-		projects.map((p) =>
-			superValidate(projectToFormData(p), zodAdapter(projectFormSchema), { id: p.id })
-		)
-	);
-	const createForm = await superValidate(zodAdapter(projectFormSchema), { id: 'new-project' });
-	return { projects, projectForms, createForm };
+	const { projects } = await getAdminRequestSite(locals);
+	return { projects };
 };
 
 export const actions: Actions = {
-	saveProject: async ({ request, locals }) => {
+	createProject: async ({ request, locals }) => {
 		requireAdmin(locals);
-		const form = await superValidate(request, zodAdapter(projectFormSchema));
-		if (!form.valid) {
-			return fail(400, { form });
+		const fd = await request.formData();
+		const parsed = parseProjectForm(fd);
+		if (!parsed.success) {
+			const fieldErrors = parsed.error.flatten().fieldErrors;
+			return fail(400, {
+				error: parsed.error.issues[0]?.message ?? 'Invalid project fields.',
+				createErrors: {
+					id: fieldErrors.id?.[0],
+					title: fieldErrors.title?.[0],
+					url: fieldErrors.url?.[0]
+				}
+			});
 		}
 
-		const id = form.data.id.toLowerCase();
+		const id = parsed.data.id;
 		const site = await getFreshSiteContent();
-		const existing = site.projects.find((p) => p.id === id);
+		if (site.projects.some((p) => p.id === id)) {
+			return fail(409, {
+				error: `A project with slug "${id}" already exists. Edit the existing card or choose a unique slug.`,
+				createErrors: { id: `Slug "${id}" is already in use.` }
+			});
+		}
+
+		const nextSortOrder = site.projects.reduce((max, p) => Math.max(max, p.sortOrder), -1) + 1;
 		const validated = projectSchema.parse({
 			id,
-			title: form.data.title,
-			url: form.data.url,
-			urlLabel: form.data.urlLabel,
-			summary: { en: form.data.summaryEn, fi: form.data.summaryFi },
-			images: existing?.images ?? [],
-			sortOrder: form.data.sortOrder,
-			published: form.data.published,
+			title: parsed.data.title,
+			url: parsed.data.url,
+			urlLabel: parsed.data.urlLabel,
+			summary: { en: parsed.data.summaryEn, fi: parsed.data.summaryFi },
+			images: [],
+			sortOrder: fd.has('sortOrder') ? parsed.data.sortOrder : nextSortOrder,
+			published: parsed.data.published,
 			updatedAt: new Date().toISOString()
 		});
 
 		await getContentStore().saveProject(validated);
 		invalidateContentCache();
-		if (site.profile.sections.projects) {
+		if (site.profile.sections.projects && validated.published) {
 			await notifySearchEngines(['/projects']);
 		}
-		return message(form, { saved: `Project "${validated.title}" saved.` });
+		return { saved: `Project "${validated.title}" created.` };
+	},
+
+	saveProject: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const parsed = parseProjectForm(fd);
+		if (!parsed.success) {
+			const fieldErrors = parsed.error.flatten().fieldErrors;
+			return fail(400, {
+				error: parsed.error.issues[0]?.message ?? 'Invalid project fields.',
+				projectId: String(fd.get('id') ?? ''),
+				fieldErrors: {
+					title: fieldErrors.title?.[0],
+					url: fieldErrors.url?.[0]
+				}
+			});
+		}
+
+		const id = parsed.data.id;
+		const site = await getFreshSiteContent();
+		const existing = site.projects.find((p) => p.id === id);
+		if (!existing) {
+			return fail(404, { error: 'Project not found.' });
+		}
+
+		const validated = projectSchema.parse({
+			id,
+			title: parsed.data.title,
+			url: parsed.data.url,
+			urlLabel: parsed.data.urlLabel,
+			summary: { en: parsed.data.summaryEn, fi: parsed.data.summaryFi },
+			images: existing.images,
+			sortOrder: parsed.data.sortOrder,
+			published: parsed.data.published,
+			updatedAt: new Date().toISOString()
+		});
+
+		await getContentStore().saveProject(validated);
+		invalidateContentCache();
+		if (site.profile.sections.projects && (existing.published || validated.published)) {
+			await notifySearchEngines(['/projects']);
+		}
+		return { saved: `Project "${validated.title}" saved.` };
 	},
 
 	uploadImage: async ({ request, locals }) => {
 		requireAdmin(locals);
 		const fd = await request.formData();
-		const projectId = String(fd.get('projectId') ?? '');
+		const parsedId = slugIdSchema.safeParse(String(fd.get('projectId') ?? ''));
+		if (!parsedId.success) return fail(400, { error: 'Invalid project ID.' });
+
+		const projectId = parsedId.data;
 		const file = fd.get('image');
 		const altEn = String(fd.get('altEn') ?? '').trim();
 		const altFi = String(fd.get('altFi') ?? '').trim();
@@ -104,7 +169,7 @@ export const actions: Actions = {
 			});
 			await getContentStore().saveProject(updated);
 			invalidateContentCache();
-			if (site.profile.sections.projects) {
+			if (site.profile.sections.projects && project.published) {
 				await notifySearchEngines(['/projects']);
 			}
 			return { saved: `Uploaded image to "${project.title}".` };
@@ -155,7 +220,7 @@ export const actions: Actions = {
 
 		await getContentStore().saveProject(updated);
 		invalidateContentCache();
-		if (site.profile.sections.projects) {
+		if (site.profile.sections.projects && project.published) {
 			await notifySearchEngines(['/projects']);
 		}
 		return { saved: `Updated image details for "${project.title}".` };
@@ -164,13 +229,18 @@ export const actions: Actions = {
 	removeImage: async ({ request, locals }) => {
 		requireAdmin(locals);
 		const fd = await request.formData();
-		const projectId = String(fd.get('projectId') ?? '');
-		const imageId = String(fd.get('imageId') ?? '');
+		const parsedId = slugIdSchema.safeParse(String(fd.get('projectId') ?? ''));
+		if (!parsedId.success) return fail(400, { error: 'Invalid project ID.' });
+
+		const projectId = parsedId.data;
+		const imageId = String(fd.get('imageId') ?? '').trim();
 		const site = await getFreshSiteContent();
 		const project = site.projects.find((p) => p.id === projectId);
 		if (!project) return fail(404, { error: 'Project not found.' });
 
 		const target = project.images.find((img) => img.id === imageId);
+		if (!target) return fail(404, { error: 'Project image not found.' });
+
 		const updated = projectSchema.parse({
 			...project,
 			images: project.images.filter((img) => img.id !== imageId),
@@ -178,8 +248,8 @@ export const actions: Actions = {
 		});
 		await getContentStore().saveProject(updated);
 		invalidateContentCache();
-		if (target) await deleteImageAsset(target.url);
-		if (site.profile.sections.projects) {
+		await deleteImageAsset(target.url);
+		if (site.profile.sections.projects && project.published) {
 			await notifySearchEngines(['/projects']);
 		}
 		return { saved: 'Removed project image.' };
@@ -188,17 +258,20 @@ export const actions: Actions = {
 	deleteProject: async ({ request, locals }) => {
 		requireAdmin(locals);
 		const fd = await request.formData();
-		const id = String(fd.get('id') ?? '');
-		if (!id) return fail(400, { error: 'Missing project ID.' });
+		const parsedId = slugIdSchema.safeParse(String(fd.get('id') ?? ''));
+		if (!parsedId.success) return fail(400, { error: 'Invalid project ID.' });
 
+		const id = parsedId.data;
 		const site = await getFreshSiteContent();
 		const existing = site.projects.find((p) => p.id === id);
+		if (!existing) return fail(404, { error: 'Project not found.' });
+
 		await getContentStore().deleteProject(id);
 		invalidateContentCache();
-		if (existing && existing.images.length > 0) {
+		if (existing.images.length > 0) {
 			await Promise.all(existing.images.map((img) => deleteImageAsset(img.url)));
 		}
-		if (site.profile.sections.projects) {
+		if (site.profile.sections.projects && existing.published) {
 			await notifySearchEngines(['/projects']);
 		}
 		return { saved: `Deleted project "${id}".` };

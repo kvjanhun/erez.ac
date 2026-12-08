@@ -21,6 +21,8 @@ interface Props {
 
 const { msg, selected, confirmAction, onToggleSelect, onCopyContact }: Props = $props();
 
+let togglingRead = $state(false);
+
 const mailtoHref = $derived(
 	msg.contactType === 'email' ? buildSafeMailtoHref(msg.contact, 'Re: erez.ac') : null
 );
@@ -89,10 +91,20 @@ const previewText = $derived(msg.name ? msg.message : `${msg.contact} — ${msg.
 				</div>
 
 				<div class="action-group">
-					<form method="POST" action="?/toggleRead" use:kitEnhance>
+					<form
+						method="POST"
+						action="?/toggleRead"
+						use:kitEnhance={() => {
+							togglingRead = true;
+							return async ({ update }) => {
+								togglingRead = false;
+								await update();
+							};
+						}}
+					>
 						<input type="hidden" name="id" value={msg.id} />
 						<input type="hidden" name="read" value={msg.read ? 'false' : 'true'} />
-						<button type="submit" class="btn-ghost tiny">
+						<button type="submit" class="btn-ghost tiny" disabled={togglingRead}>
 							{#if msg.read}
 								<InboxUnreadIcon width={13} height={13} aria-hidden="true" />
 								Mark unread
@@ -106,10 +118,10 @@ const previewText = $derived(msg.name ? msg.message : `${msg.contact} — ${msg.
 					<form
 						method="POST"
 						action="?/deleteMessage"
-						use:kitEnhance={confirmAction(
-							`Delete message from ${msg.name || msg.contact}?`,
-							'This permanently removes the message from your inbox.'
-						)}
+						use:kitEnhance={confirmAction(() => ({
+							title: `Delete message from ${msg.name || msg.contact}?`,
+							message: 'This permanently removes the message from your inbox.'
+						}))}
 					>
 						<input type="hidden" name="id" value={msg.id} />
 						<button type="submit" class="btn-ghost tiny">

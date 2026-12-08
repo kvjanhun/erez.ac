@@ -14,7 +14,8 @@ const confirm = createConfirmState();
 
 let filters = $state<MessageFilters>({ ...DEFAULT_MESSAGE_FILTERS });
 let selectedIdSet = $state<Set<string>>(new Set());
-let copyStatus = $state('');
+let copyFeedback = $state<{ message: string; isError: boolean } | null>(null);
+let toggleError = $state('');
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
 const unreadCount = $derived(data.messages.filter((m) => !m.read).length);
@@ -36,8 +37,21 @@ const someVisibleSelected = $derived(
 	selectedVisibleIds.length > 0 && selectedVisibleIds.length < filteredMessages.length
 );
 
-const savedText = $derived(form && 'saved' in form ? form.saved : undefined);
-const errorText = $derived(form && 'error' in form ? form.error : undefined);
+const savedText = $derived(
+	toggleError ? undefined : form && 'saved' in form ? form.saved : undefined
+);
+const errorText = $derived(toggleError || (form && 'error' in form ? form.error : undefined));
+const okBanner = $derived(
+	copyFeedback ? (copyFeedback.isError ? undefined : copyFeedback.message) : savedText
+);
+const errBanner = $derived(
+	copyFeedback ? (copyFeedback.isError ? copyFeedback.message : undefined) : errorText
+);
+
+$effect(() => {
+	void form;
+	toggleError = '';
+});
 
 $effect(() => {
 	const existingIds = new Set(data.messages.map((m) => m.id));
@@ -47,6 +61,12 @@ $effect(() => {
 			break;
 		}
 	}
+});
+
+$effect(() => {
+	return () => {
+		clearTimeout(copyTimer);
+	};
 });
 
 function toggleSelect(id: string) {
@@ -85,13 +105,13 @@ async function copyContact(contact: string) {
 	if (!browser) return;
 	try {
 		await navigator.clipboard.writeText(contact);
-		copyStatus = `Copied "${contact}" to clipboard.`;
+		copyFeedback = { message: `Copied "${contact}" to clipboard.`, isError: false };
 	} catch {
-		copyStatus = 'Could not copy contact info.';
+		copyFeedback = { message: 'Could not copy contact info.', isError: true };
 	}
 	clearTimeout(copyTimer);
 	copyTimer = setTimeout(() => {
-		copyStatus = '';
+		copyFeedback = null;
 	}, 2400);
 }
 </script>
@@ -114,17 +134,22 @@ async function copyContact(contact: string) {
 		</div>
 	</div>
 
-	{#if savedText || copyStatus}
-		<div class="banner ok" role="status" aria-live="polite">
+	{#if okBanner}
+		<div class="stage-banner ok" role="status" aria-live="polite">
 			<CheckIcon width={16} height={16} aria-hidden="true" />
-			<span>{copyStatus || savedText}</span>
+			<span>{okBanner}</span>
 		</div>
 	{/if}
-	{#if errorText}
-		<div class="banner err" role="alert">{errorText}</div>
+	{#if errBanner}
+		<div class="stage-banner err" role="alert">{errBanner}</div>
 	{/if}
 
-	<ContactSectionToggle enabled={data.contactEnabled} />
+	<ContactSectionToggle
+		enabled={data.contactEnabled}
+		onFeedback={(fb) => {
+			toggleError = fb.error ?? '';
+		}}
+	/>
 
 	{#if data.messages.length > 0}
 		<MessagesToolbar

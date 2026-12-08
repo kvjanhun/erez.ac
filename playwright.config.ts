@@ -1,7 +1,9 @@
 import { rmSync } from 'node:fs';
 import { defineConfig } from '@playwright/test';
 
-rmSync('data/playwright-test.json', { force: true });
+if (process.env.TEST_WORKER_INDEX === undefined) {
+	rmSync('data/playwright-test.json', { force: true });
+}
 
 export default defineConfig({
 	testDir: './tests/e2e',

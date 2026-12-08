@@ -8,6 +8,7 @@ import {
 	galleryItemSchema,
 	profileSchema,
 	projectSchema,
+	safeDocIdSchema,
 	stackGroupSchema
 } from '$lib/schemas/content';
 import { Firestore } from '@google-cloud/firestore';
@@ -39,15 +40,17 @@ export class FirestoreContentStore implements ContentStore {
 	async getSiteContent(): Promise<SiteContent> {
 		const defaults = createDefaultContent();
 
+		// Fetch full collections without `.orderBy('sortOrder')` because Cloud Firestore
+		// silently excludes documents lacking the ordered field (breaking legacy v1 docs).
 		const [profileSnap, projectsSnap, gallerySnap, stackSnap] = await Promise.all([
 			this.db.collection('site').doc('profile').get(),
-			this.db.collection('projects').orderBy('sortOrder', 'asc').get(),
-			this.db.collection('gallery').orderBy('sortOrder', 'asc').get(),
-			this.db.collection('stack').orderBy('sortOrder', 'asc').get()
+			this.db.collection('projects').get(),
+			this.db.collection('gallery').get(),
+			this.db.collection('stack').get()
 		]);
 
 		// First-boot auto-seed if Firestore is completely empty
-		if (!profileSnap.exists && projectsSnap.empty && stackSnap.empty) {
+		if (!profileSnap.exists && projectsSnap.empty && gallerySnap.empty && stackSnap.empty) {
 			await this.seedDefaults(defaults);
 			return defaults;
 		}
@@ -74,6 +77,7 @@ export class FirestoreContentStore implements ContentStore {
 				console.error(`[firestore] skipping invalid projects/${doc.id}:`, parsed.error.issues);
 			}
 		}
+		projects.sort((a, b) => a.sortOrder - b.sortOrder);
 
 		const gallery: GalleryItem[] = [];
 		for (const doc of gallerySnap.docs) {
@@ -84,6 +88,7 @@ export class FirestoreContentStore implements ContentStore {
 				console.error(`[firestore] skipping invalid gallery/${doc.id}:`, parsed.error.issues);
 			}
 		}
+		gallery.sort((a, b) => a.sortOrder - b.sortOrder);
 
 		const stack: StackGroup[] = [];
 		for (const doc of stackSnap.docs) {
@@ -94,6 +99,7 @@ export class FirestoreContentStore implements ContentStore {
 				console.error(`[firestore] skipping invalid stack/${doc.id}:`, parsed.error.issues);
 			}
 		}
+		stack.sort((a, b) => a.sortOrder - b.sortOrder);
 
 		return { profile, projects, gallery, stack };
 	}
@@ -124,7 +130,8 @@ export class FirestoreContentStore implements ContentStore {
 	}
 
 	async deleteProject(id: string): Promise<void> {
-		await this.db.collection('projects').doc(id).delete();
+		const docId = safeDocIdSchema.parse(id);
+		await this.db.collection('projects').doc(docId).delete();
 	}
 
 	async saveGalleryItem(item: GalleryItem): Promise<void> {
@@ -133,7 +140,8 @@ export class FirestoreContentStore implements ContentStore {
 	}
 
 	async deleteGalleryItem(id: string): Promise<void> {
-		await this.db.collection('gallery').doc(id).delete();
+		const docId = safeDocIdSchema.parse(id);
+		await this.db.collection('gallery').doc(docId).delete();
 	}
 
 	async saveStackGroup(group: StackGroup): Promise<void> {
@@ -142,7 +150,8 @@ export class FirestoreContentStore implements ContentStore {
 	}
 
 	async deleteStackGroup(id: string): Promise<void> {
-		await this.db.collection('stack').doc(id).delete();
+		const docId = safeDocIdSchema.parse(id);
+		await this.db.collection('stack').doc(docId).delete();
 	}
 
 	getMessages(now?: number): Promise<ContactMessage[]> {
@@ -167,9 +176,5 @@ export class FirestoreContentStore implements ContentStore {
 
 	deleteMessages(ids: string[]): Promise<number> {
 		return this.messages.deleteMessages(ids);
-	}
-
-	purgeExpiredMessages(now?: number): Promise<number> {
-		return this.messages.purgeExpiredMessages(now);
 	}
 }

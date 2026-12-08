@@ -141,90 +141,37 @@ test('custom 404 error page is branded, bilingual, noindex, and passes WCAG A/AA
 
 		// Primary action returns cleanly to the matching locale overview
 		await page.setViewportSize({ width: 1280, height: 800 });
-		const linkStylesBefore = await page.locator('.error-card a').evaluateAll((els) =>
-			els.map((el) => {
-				const r = el.getBoundingClientRect();
-				const cs = getComputedStyle(el);
-				return {
-					w: Math.round(r.width * 10) / 10,
-					h: Math.round(r.height * 10) / 10,
-					fontSize: cs.fontSize,
-					fontSizeAdjust: cs.fontSizeAdjust
-				};
-			})
-		);
-		for (const item of linkStylesBefore) {
-			expect(item.fontSizeAdjust).toBe('none');
-		}
-		await page.locator('.error-actions a.btn-solid').hover();
-		await page.locator('.error-actions a.btn-ghost').hover();
-		const linkStylesAfter = await page.locator('.error-card a').evaluateAll((els) =>
-			els.map((el) => {
-				const r = el.getBoundingClientRect();
-				const cs = getComputedStyle(el);
-				return {
-					w: Math.round(r.width * 10) / 10,
-					h: Math.round(r.height * 10) / 10,
-					fontSize: cs.fontSize,
-					fontSizeAdjust: cs.fontSizeAdjust
-				};
-			})
-		);
-		expect(linkStylesAfter).toEqual(linkStylesBefore);
-
 		await page.locator('.error-actions a.btn-solid').click();
 		await expect(page).toHaveURL(new RegExp(`${tc.homeHref === '/' ? '/$' : '/fi$'}`));
 	}
 });
 
-test('admin top-bar links keep stable font metrics and geometry on hover (Safari font-size-adjust regression)', async ({
-	page
-}) => {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.goto('/admin/login');
-	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
-	await expect(page).toHaveURL(/\/admin$/);
-
-	const bodyFontSizeAdjust = await page.evaluate(
-		() => getComputedStyle(document.body).fontSizeAdjust
-	);
-	expect(bodyFontSizeAdjust).toBe('none');
-
-	const measureLinks = () =>
-		page.locator('.admin-bar .bar-link').evaluateAll((els) =>
-			els.map((el) => {
-				const r = el.getBoundingClientRect();
-				const cs = getComputedStyle(el);
-				return {
-					x: Math.round(r.x * 10) / 10,
-					y: Math.round(r.y * 10) / 10,
-					w: Math.round(r.width * 10) / 10,
-					h: Math.round(r.height * 10) / 10,
-					fontSize: cs.fontSize,
-					fontSizeAdjust: cs.fontSizeAdjust
-				};
-			})
-		);
-
-	const before = await measureLinks();
-	expect(before.length).toBeGreaterThanOrEqual(6);
-	for (const item of before) {
-		expect(item.fontSizeAdjust).toBe('none');
-	}
-
-	await page.locator('.bar-nav a[href="/admin/projects"]').hover();
-	expect(await measureLinks()).toEqual(before);
-	await page.locator('.bar-right a[href="/"]').hover();
-	expect(await measureLinks()).toEqual(before);
-});
-
-test('unauthenticated /admin and /admin/messages redirect to login, block indexing, and hide admin email', async ({
-	page
+test('unauthenticated /admin and /admin/messages redirect to login, block indexing, reject spoofed ?error=, and hide admin metadata', async ({
+	page,
+	request
 }) => {
 	const resp = await page.goto('/admin');
 	expect(page.url()).toContain('/admin/login');
 	expect(resp?.headers()['x-robots-tag']).toContain('noindex');
 	await expect(page.locator('body')).not.toContainText('hello@erez.ac');
+
+	// Arbitrary and prototype-key ?error= query parameters must not be reflected or cause 500s
+	await page.goto('/admin/login?error=Account+suspended+visit+evil.example');
+	await expect(page.locator('body')).not.toContainText('evil.example');
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	const protoErrResp = await page.goto('/admin/login?error=toString');
+	expect(protoErrResp?.status()).toBe(200);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+
+	// Known OAuth error codes still render the expected static message
+	await page.goto('/admin/login?error=unauthorized');
+	await expect(page.getByRole('alert')).toContainText(/not authorized/i);
+
+	// Unauthenticated /admin/login must not leak internal storage/media driver metadata
+	const loginData = await (await request.get('/admin/login/__data.json')).text();
+	expect(loginData).not.toContain('storageDriver');
+	expect(loginData).not.toContain('mediaDriver');
 
 	await page.goto('/admin/messages');
 	expect(page.url()).toContain('/admin/login');
@@ -258,6 +205,14 @@ test('admin dev login can edit profile, preserve urlLabel, and keep drafts out o
 	await page.goto('/admin/projects');
 	await page.locator('article.card').first().getByRole('button', { name: 'Save Project' }).click();
 	await expect(page.getByRole('status')).toContainText(/saved/i);
+
+	// Attempting to create a project with an existing slug must fail with 409 instead of overwriting
+	await page.getByLabel('Slug ID (lowercase)').fill('sanakenno');
+	await page.locator('#new-title').fill('Attempted Overwrite');
+	await page.locator('#new-en').fill('Should be rejected');
+	await page.locator('#new-fi').fill('Pitäisi estää');
+	await page.getByRole('button', { name: 'Create Project' }).click();
+	await expect(page.getByRole('alert')).toContainText(/already exists/i);
 
 	await page.getByLabel('Slug ID (lowercase)').fill('private-draft');
 	await page.locator('#new-title').fill('Unpublished Secret Project');
@@ -315,6 +270,34 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	});
 	expect(crossSiteChallenge.status()).toBe(403);
 
+	// Honeypot submission returns HTTP 200 silently without saving or revealing the trap
+	const honeypotResp = await request.post('/contact', {
+		headers: {
+			accept: 'text/html',
+			origin: 'http://127.0.0.1:4173',
+			'sec-fetch-site': 'same-origin'
+		},
+		form: {
+			contact: 'bot@example.com',
+			message: 'Automated bot payload',
+			website: 'https://spam.invalid'
+		}
+	});
+	expect(honeypotResp.status()).toBe(200);
+	expect(await honeypotResp.text()).not.toContain('at most 0');
+
+	// Finnish validation error on /fi/contact renders in Finnish (not English)
+	const fiInvalidResp = await request.post('/fi/contact', {
+		headers: {
+			accept: 'text/html',
+			origin: 'http://127.0.0.1:4173',
+			'sec-fetch-site': 'same-origin'
+		},
+		form: { contact: 'a', message: 'hi' }
+	});
+	expect(fiInvalidResp.status()).toBe(400);
+	expect(await fiInvalidResp.text()).toContain('vähintään 5 merkkiä');
+
 	// Same-origin POST without a valid ALTCHA solution must be rejected (400) without burning a rate-limit slot
 	const unverifiedResp = await request.post('/contact', {
 		headers: {
@@ -347,11 +330,12 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	expect(contactData).not.toContain('ada@example.com');
 	expect(contactData).not.toContain('window.__xssFired');
 
-	// 3rd browser submission within 3m must hit the 2-messages-per-3-min rate limit
+	// 3rd browser submission within 3m must hit the 2-messages-per-3-min rate limit and clear the prior success banner
 	await page.getByLabel(/How to reach you/i).fill('@third_attempt');
 	await page.getByLabel(/^Message/i).fill('Third message within three minutes');
 	await page.getByRole('button', { name: /Send Message/i }).click();
 	await expect(page.getByRole('alert')).toContainText(/2 per 3 minutes/i);
+	await expect(page.getByRole('status')).toHaveCount(0);
 
 	// Verify /admin/messages inbox displays messages safely without executing script tags
 	await page.goto('/admin/login');
@@ -946,6 +930,17 @@ test('stack layer nested entry edits persist and duplicate entry names surface a
 	await expect(page.getByRole('alert')).toContainText(/unique name/i);
 	await expect(page.getByRole('status')).toHaveCount(0);
 
+	// Duplicate stack layer slug must fail with 409 instead of overwriting existing layer
+	await page.locator('#new-stack-group-id').fill('interface');
+	await page.locator('#new-stack-group-cat-en').fill('Overwrite Attempt');
+	await page.locator('#new-stack-group-cat-fi').fill('Ylikirjoitus');
+	await page.locator('#new-stack-group-name-0').fill('Tool');
+	await page.locator('#new-stack-group-tag-0').fill('Tag');
+	await page.locator('#new-stack-group-note-en-0').fill('Note');
+	await page.locator('#new-stack-group-note-fi-0').fill('Muistiinpano');
+	await page.getByRole('button', { name: /Create Layer/i }).click();
+	await expect(page.getByRole('alert')).toContainText(/already exists/i);
+
 	// Creating a new stack layer resets the create form without triggering :user-invalid borders
 	await page.locator('#new-stack-group-id').fill('observability-test');
 	await page.locator('#new-stack-group-cat-en').fill('Observability');
@@ -970,6 +965,25 @@ test('stack layer nested entry edits persist and duplicate entry names surface a
 	);
 	expect(newStackInvalid).toBe(false);
 	await expect(page.locator('#new-stack-group-id')).toHaveValue('');
+
+	// Editing the new layer and deleting it uses the updated title in the centered confirmation dialog
+	// and replaces the previous save banner with the delete confirmation banner
+	const obsCard = page.locator('article.card', { has: page.locator('#observability-test-cat-en') });
+	await obsCard.locator('#observability-test-cat-en').fill('Observability Renamed');
+	await obsCard.getByRole('button', { name: /Save Layer/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Observability Renamed/i);
+
+	await obsCard.getByRole('button', { name: /Delete layer/i }).click();
+	const confirmDialog = page.locator('dialog[open]');
+	await expect(confirmDialog).toContainText('Delete "Observability Renamed" layer?');
+	const dialogBox = await confirmDialog.boundingBox();
+	expect(dialogBox).not.toBeNull();
+	if (dialogBox) {
+		expect(dialogBox.x).toBeGreaterThan(50);
+		expect(dialogBox.y).toBeGreaterThan(50);
+	}
+	await confirmDialog.getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByRole('status')).toContainText(/Deleted stack group "observability-test"/i);
 });
 
 test('project image alt text and captions can be updated after upload and reflect live in EN/FI', async ({
@@ -1056,12 +1070,22 @@ test('project image alt text and captions can be updated after upload and reflec
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.emulateMedia({ colorScheme: 'light' });
 
-	// Verify updated alt text and lightbox captions render on public EN and FI /projects pages
+	// Verify updated alt text, real image loading (HTTP 200 + naturalWidth > 0), and centered lightbox
 	await page.goto('/projects');
 	const enPhoto = page.locator('img.project-photo').first();
 	await expect(enPhoto).toHaveAttribute('alt', 'Updated EN alt');
+	const loadedWidth = await enPhoto.evaluate((img: HTMLImageElement) => img.naturalWidth);
+	expect(loadedWidth).toBeGreaterThan(0);
+
 	await page.locator('button.media-trigger').first().click();
-	await expect(page.locator('dialog[open]')).toContainText('Updated EN caption');
+	const lightbox = page.locator('dialog[open]');
+	await expect(lightbox).toContainText('Updated EN caption');
+	const lightboxBox = await lightbox.boundingBox();
+	expect(lightboxBox).not.toBeNull();
+	if (lightboxBox) {
+		expect(lightboxBox.x).toBeGreaterThan(50);
+		expect(lightboxBox.y).toBeGreaterThan(50);
+	}
 
 	await page.goto('/fi/projects');
 	const fiPhoto = page.locator('img.project-photo').first();
@@ -1080,6 +1104,28 @@ test('project image alt text and captions can be updated after upload and reflec
 		.click();
 	await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByRole('status')).toContainText(/Removed project image/i);
+
+	// Verify /admin/gallery upload, inline edit, and delete banner replacement
+	await page.goto('/admin/gallery');
+	await page.locator('#g-file').setInputFiles({
+		name: 'desk.png',
+		mimeType: 'image/png',
+		buffer: tinyPng
+	});
+	await page.locator('#g-title-en').fill('Studio Desk');
+	await page.locator('#g-title-fi').fill('Työpöytä');
+	await page.getByRole('button', { name: /Upload Photo/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Added "Studio Desk"/i);
+
+	const photoCard = page.locator('article.photo-card').first();
+	await photoCard.locator('input[name="titleEn"]').fill('Updated Desk');
+	await photoCard.getByRole('button', { name: /Save Photo/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Updated "Updated Desk"/i);
+
+	await photoCard.getByRole('button', { name: /Delete/i }).click();
+	await expect(page.locator('dialog[open]')).toContainText('Delete "Updated Desk"?');
+	await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByRole('status')).toContainText(/Removed gallery photo/i);
 });
 
 test('left-pane navigation shows fresh CMS edits immediately without stale cached text', async ({

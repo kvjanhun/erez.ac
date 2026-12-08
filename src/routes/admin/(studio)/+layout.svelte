@@ -50,55 +50,51 @@ const navItems = $derived([
 	<meta name="robots" content="noindex, nofollow" />
 </svelte:head>
 
-{#if !data.admin}
-	{@render children()}
-{:else}
-	<div class="admin-shell">
-		<header class="admin-bar">
-			<div class="bar-left">
-				<span class="bar-brand">erez.ac / admin</span>
-				<span class="bar-meta">{data.storageDriver} · {data.mediaDriver}</span>
-			</div>
+<div class="admin-shell">
+	<header class="admin-bar">
+		<div class="bar-left">
+			<span class="bar-brand">erez.ac / admin</span>
+			<span class="bar-meta">{data.storageDriver} · {data.mediaDriver}</span>
+		</div>
 
-			<nav class="bar-nav" aria-label="Admin sections">
-				{#each navItems as item (item.href)}
-					{@const Icon = item.icon}
-					<a
-						href={item.href}
-						class="bar-link"
-						aria-current={page.url.pathname === item.href ? 'page' : undefined}
-					>
-						<Icon width={15} height={15} aria-hidden="true" />
-						<span>{item.label}</span>
-						{#if item.hidden}
-							<span class="nav-pill-off">Hidden</span>
-						{/if}
-						{#if item.badge > 0}
-							<span class="nav-badge" aria-label={`${item.badge} unread`}>{item.badge}</span>
-						{/if}
-					</a>
-				{/each}
-			</nav>
-
-			<div class="bar-right">
-				<a href="/" class="bar-link" target="_blank" rel="noreferrer">
-					<span>Live site</span>
-					<ArrowUpRightIcon width={14} height={14} aria-hidden="true" />
+		<nav class="bar-nav" aria-label="Admin sections">
+			{#each navItems as item (item.href)}
+				{@const Icon = item.icon}
+				<a
+					href={item.href}
+					class="bar-link"
+					aria-current={page.url.pathname === item.href ? 'page' : undefined}
+				>
+					<Icon width={15} height={15} aria-hidden="true" />
+					<span>{item.label}</span>
+					{#if item.hidden}
+						<span class="nav-pill-off">Hidden</span>
+					{/if}
+					{#if item.badge > 0}
+						<span class="nav-badge" aria-label={`${item.badge} unread`}>{item.badge}</span>
+					{/if}
 				</a>
-				<form method="POST" action="/admin/auth/logout">
-					<button type="submit" class="bar-link logout-btn">
-						<LogOutIcon width={14} height={14} aria-hidden="true" />
-						<span>Sign out</span>
-					</button>
-				</form>
-			</div>
-		</header>
+			{/each}
+		</nav>
 
-		<main class="admin-main">
-			{@render children()}
-		</main>
-	</div>
-{/if}
+		<div class="bar-right">
+			<a href="/" class="bar-link" target="_blank" rel="noreferrer">
+				<span>Live site</span>
+				<ArrowUpRightIcon width={14} height={14} aria-hidden="true" />
+			</a>
+			<form method="POST" action="/admin/auth/logout">
+				<button type="submit" class="bar-link logout-btn">
+					<LogOutIcon width={14} height={14} aria-hidden="true" />
+					<span>Sign out</span>
+				</button>
+			</form>
+		</div>
+	</header>
+
+	<main class="admin-main">
+		{@render children()}
+	</main>
+</div>
 
 <style>
 	.admin-shell {

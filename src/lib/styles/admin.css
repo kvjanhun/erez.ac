@@ -151,36 +151,22 @@
 		font-size: 0.72rem;
 	}
 
-	.admin-shell .banner {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.75rem 0.95rem;
-		border-radius: var(--radius-control);
-		font-size: 0.9rem;
-		color: var(--ink);
-	}
-
-	.admin-shell .banner.ok {
-		background: color-mix(in oklab, var(--status-ok) 12%, var(--surface));
+	.admin-shell .state-pill {
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		padding: 0.16rem 0.5rem;
+		border-radius: 999px;
 		border: 1px solid var(--status-ok);
-	}
-
-	.admin-shell .banner.err {
-		background: color-mix(in oklab, var(--status-err) 12%, var(--surface));
-		border: 1px solid var(--status-err);
-	}
-
-	.admin-shell .banner.info {
-		background: var(--surface-recessed);
-		border: 1px solid var(--border-strong);
+		background: color-mix(in oklab, var(--status-ok) 12%, var(--surface));
 		color: var(--ink);
 	}
 
-	.admin-shell .banner.info a {
-		color: var(--accent-on-surface);
-		font-weight: 500;
-		text-underline-offset: 2px;
+	.admin-shell .state-pill.is-off {
+		border-color: var(--border-strong);
+		background: var(--surface-recessed);
+		color: var(--ink-muted);
 	}
 
 	.admin-shell input[type="checkbox"].cms-switch {

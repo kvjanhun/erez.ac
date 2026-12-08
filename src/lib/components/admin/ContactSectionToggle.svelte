@@ -1,29 +1,32 @@
 <script lang="ts">
 import { enhance } from '$app/forms';
+import type { AdminFeedback } from './confirm.svelte';
+import { createQueuedToggle } from './queued-toggle.svelte';
 
-const { enabled }: { enabled: boolean } = $props();
+interface Props {
+	enabled: boolean;
+	onFeedback?: (fb: AdminFeedback) => void;
+}
+
+const { enabled, onFeedback }: Props = $props();
 const switchAttr = { switch: '' } as Record<string, string>;
 
 let formEl = $state<HTMLFormElement | undefined>();
-let saving = $state(false);
-let pendingToggle = false;
 // svelte-ignore state_referenced_locally
 let draft = $state(enabled);
 
+const queue = createQueuedToggle({
+	getForm: () => formEl,
+	fallbackError: 'Could not update public /contact visibility.',
+	onFeedback: (fb) => onFeedback?.(fb)
+});
+
 $effect(() => {
 	const next = enabled;
-	if (!saving && !pendingToggle) {
+	if (!queue.isBusy) {
 		draft = next;
 	}
 });
-
-function handleToggle() {
-	if (saving) {
-		pendingToggle = true;
-		return;
-	}
-	formEl?.requestSubmit();
-}
 </script>
 
 <form
@@ -31,26 +34,7 @@ function handleToggle() {
 	method="POST"
 	action="?/toggleContactSection"
 	class="card contact-toggle-card"
-	use:enhance={() => {
-		saving = true;
-		return async ({ update }) => {
-			if (pendingToggle && formEl) {
-				pendingToggle = false;
-				formEl.requestSubmit();
-				return;
-			}
-			try {
-				await update({ reset: false });
-			} finally {
-				if (pendingToggle && formEl) {
-					pendingToggle = false;
-					formEl.requestSubmit();
-				} else {
-					saving = false;
-				}
-			}
-		};
-	}}
+	use:enhance={queue.enhance}
 >
 	<label class="contact-toggle-row" for="messages-contact-toggle">
 		<span class="contact-toggle-copy">
@@ -73,7 +57,7 @@ function handleToggle() {
 				class="cms-switch"
 				{...switchAttr}
 				bind:checked={draft}
-				onchange={handleToggle}
+				onchange={queue.submit}
 			/>
 		</span>
 	</label>
@@ -126,23 +110,5 @@ function handleToggle() {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.65rem;
-	}
-
-	.state-pill {
-		font-family: var(--font-mono);
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		padding: 0.16rem 0.5rem;
-		border-radius: 999px;
-		border: 1px solid var(--status-ok);
-		background: color-mix(in oklab, var(--status-ok) 12%, var(--surface));
-		color: var(--ink);
-	}
-
-	.state-pill.is-off {
-		border-color: var(--border-strong);
-		background: var(--surface-recessed);
-		color: var(--ink-muted);
 	}
 </style>

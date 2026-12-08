@@ -151,7 +151,7 @@ describe('LocalJsonContentStore resilience', () => {
 			createdAt: new Date(NOW - MESSAGE_RETENTION_MS - 1).toISOString()
 		});
 
-		// Concurrent reads (like /admin/+layout.server.ts + /admin/messages/+page.server.ts) serialize safely
+		// Concurrent reads (like /admin/(studio)/+layout.server.ts + messages/+page.server.ts) serialize safely
 		const [first, second] = await Promise.all([store.getMessages(NOW), store.getMessages(NOW)]);
 		expect(first.map((m) => m.id)).toEqual(['recent', 'boundary']);
 		expect(second.map((m) => m.id)).toEqual(['recent', 'boundary']);
@@ -161,20 +161,6 @@ describe('LocalJsonContentStore resilience', () => {
 			messages: Array<{ id: string }>;
 		};
 		expect(persisted.messages.map((m) => m.id)).toEqual(['recent', 'boundary']);
-
-		// Explicit purgeExpiredMessages removes newly seeded expired entries and returns exact count
-		await store.saveMessage({
-			id: 'old-1',
-			name: 'Old 1',
-			contact: 'old1@example.com',
-			contactType: 'email',
-			message: 'Older than one year',
-			locale: 'en',
-			read: false,
-			createdAt: new Date(NOW - 400 * MS_PER_DAY).toISOString()
-		});
-		expect(await store.purgeExpiredMessages(NOW)).toBe(1);
-		expect(await store.purgeExpiredMessages(NOW)).toBe(0);
 
 		// setMessageRead / setMessagesRead remove expired entries instead of toggling them
 		await store.saveMessage({

@@ -32,7 +32,9 @@ export async function updateSectionVisibility(
 	const changedPaths = ['/'];
 	if (existing.sections.projects !== validated.sections.projects) changedPaths.push('/projects');
 	if (existing.sections.stack !== validated.sections.stack) changedPaths.push('/stack');
-	if (existing.sections.contact !== validated.sections.contact) changedPaths.push('/contact');
+	if (existing.sections.contact !== validated.sections.contact) {
+		changedPaths.push('/contact', '/privacy');
+	}
 	await notifySearchEngines(changedPaths);
 
 	return { updatedAt, sections: validated.sections };

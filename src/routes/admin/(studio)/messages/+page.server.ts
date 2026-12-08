@@ -1,5 +1,7 @@
+import { safeDocIdSchema } from '$lib/schemas/content';
 import { requireAdmin } from '$lib/server/auth/session';
-import { getContentStore, getFreshSiteContent } from '$lib/server/content/repository';
+import { getAdminRequestMessages, getAdminRequestSite } from '$lib/server/content/admin-request';
+import { getContentStore } from '$lib/server/content/repository';
 import { updateSectionVisibility } from '$lib/server/content/sections';
 import { getConfig } from '$lib/server/env';
 import { fail } from '@sveltejs/kit';
@@ -9,8 +11,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	requireAdmin(locals);
 	const cfg = getConfig();
 	const [messages, site] = await Promise.all([
-		getContentStore().getMessages(),
-		getFreshSiteContent()
+		getAdminRequestMessages(locals),
+		getAdminRequestSite(locals)
 	]);
 	return {
 		messages,
@@ -35,13 +37,13 @@ export const actions: Actions = {
 	toggleRead: async ({ request, locals }) => {
 		requireAdmin(locals);
 		const fd = await request.formData();
-		const id = String(fd.get('id') ?? '').trim();
+		const parsedId = safeDocIdSchema.safeParse(String(fd.get('id') ?? ''));
 		const nextRead = fd.get('read') === 'true';
-		if (!id) {
-			return fail(400, { error: 'Missing message ID.' });
+		if (!parsedId.success) {
+			return fail(400, { error: 'Invalid message ID.' });
 		}
 
-		const updated = await getContentStore().setMessageRead(id, nextRead);
+		const updated = await getContentStore().setMessageRead(parsedId.data, nextRead);
 		if (!updated) {
 			return fail(404, { error: 'Message not found.' });
 		}
@@ -52,12 +54,12 @@ export const actions: Actions = {
 	deleteMessage: async ({ request, locals }) => {
 		requireAdmin(locals);
 		const fd = await request.formData();
-		const id = String(fd.get('id') ?? '').trim();
-		if (!id) {
-			return fail(400, { error: 'Missing message ID.' });
+		const parsedId = safeDocIdSchema.safeParse(String(fd.get('id') ?? ''));
+		if (!parsedId.success) {
+			return fail(400, { error: 'Invalid message ID.' });
 		}
 
-		await getContentStore().deleteMessage(id);
+		await getContentStore().deleteMessage(parsedId.data);
 		return { saved: 'Message deleted.' };
 	},
 
@@ -66,8 +68,9 @@ export const actions: Actions = {
 		const fd = await request.formData();
 		const ids = fd
 			.getAll('ids')
-			.map((v) => String(v).trim())
-			.filter(Boolean);
+			.map((v) => safeDocIdSchema.safeParse(String(v)))
+			.filter((r) => r.success)
+			.map((r) => r.data);
 		if (ids.length === 0) {
 			return fail(400, { error: 'No messages to mark as read.' });
 		}
@@ -86,8 +89,9 @@ export const actions: Actions = {
 		const fd = await request.formData();
 		const ids = fd
 			.getAll('ids')
-			.map((v) => String(v).trim())
-			.filter(Boolean);
+			.map((v) => safeDocIdSchema.safeParse(String(v)))
+			.filter((r) => r.success)
+			.map((r) => r.data);
 		if (ids.length === 0) {
 			return fail(400, { error: 'No messages selected to delete.' });
 		}

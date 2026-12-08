@@ -1,5 +1,5 @@
-import { LICENSE_TEXTS, type LicenseId } from 'virtual:open-source-license-texts';
 import type { LocalizedText } from '$lib/schemas/content';
+import { LICENSE_TEXTS, type LicenseId } from './license-texts';
 
 export type { LicenseId };
 
@@ -38,12 +38,6 @@ export const LICENSE_DOCUMENTS: readonly LicenseDocument[] = [
 		name: 'MIT License',
 		spdxUrl: 'https://spdx.org/licenses/MIT.html',
 		text: LICENSE_TEXTS.MIT
-	},
-	{
-		id: 'ISC',
-		name: 'ISC License',
-		spdxUrl: 'https://spdx.org/licenses/ISC.html',
-		text: LICENSE_TEXTS.ISC
 	},
 	{
 		id: 'Apache-2.0',
@@ -130,14 +124,6 @@ export const OPEN_SOURCE_GROUPS: readonly OpenSourceGroup[] = [
 				role: { en: 'Routing, SSR & hydration framework', fi: 'Reititys-, SSR- ja sovelluskehys' }
 			},
 			{
-				name: 'sveltekit-superforms',
-				packageName: 'sveltekit-superforms',
-				license: 'MIT',
-				copyright: 'Copyright (c) 2023 Andreas Söderlund',
-				url: 'https://superforms.rocks',
-				role: { en: 'Progressive form state & validation', fi: 'Lomakkeiden tila ja validointi' }
-			},
-			{
 				name: 'ALTCHA',
 				packageName: 'altcha-lib',
 				license: 'MIT',
@@ -171,22 +157,6 @@ export const OPEN_SOURCE_GROUPS: readonly OpenSourceGroup[] = [
 				copyright: 'Copyright 2022 Benjamin McCann',
 				url: 'https://github.com/benmccann/esm-env',
 				role: { en: 'Environment feature flags', fi: 'Ympäristötunnistus' }
-			},
-			{
-				name: 'ts-deepmerge',
-				packageName: 'ts-deepmerge',
-				license: 'ISC',
-				copyright: 'Copyright (c) Raice Hannay',
-				url: 'https://github.com/voodoocreation/ts-deepmerge',
-				role: { en: 'Nested form object merging', fi: 'Lomakeobjektien yhdistäminen' }
-			},
-			{
-				name: 'memoize-weak',
-				packageName: 'memoize-weak',
-				license: 'ISC',
-				copyright: 'Copyright (c) Tim Kendrick',
-				url: 'https://github.com/timkendrick/memoize-weak',
-				role: { en: 'WeakMap memoization helper', fi: 'Välimuistiapuohjelma' }
 			}
 		]
 	},

@@ -1,13 +1,13 @@
 <script lang="ts">
 import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 import StackGroupEditor from '$lib/components/admin/StackGroupEditor.svelte';
-import { createConfirmState } from '$lib/components/admin/confirm.svelte';
+import { type AdminFeedback, createConfirmState } from '$lib/components/admin/confirm.svelte';
 import CheckIcon from '~icons/hugeicons/tick-02';
 import type { ActionData, PageData } from './$types';
 
 const { data, form: actionForm }: { data: PageData; form: ActionData } = $props();
 const confirm = createConfirmState();
-let feedback = $state<App.Superforms.Message | null>(null);
+let feedback = $state<AdminFeedback | null>(null);
 
 const savedText = $derived(
 	feedback?.error
@@ -27,7 +27,7 @@ const errorText = $derived(
 	<h1 class="stage-h2">Architecture Layers &amp; Entries</h1>
 
 	{#if !data.sections.stack}
-		<div class="banner info" role="note">
+		<div class="stage-banner info" role="note">
 			<span>
 				Tech Stack is currently hidden on the public site (<code>/stack</code> returns 404). Edits
 				here stay private until re-enabled in
@@ -37,29 +37,27 @@ const errorText = $derived(
 	{/if}
 
 	{#if savedText}
-		<div class="banner ok" role="status" aria-live="polite">
+		<div class="stage-banner ok" role="status" aria-live="polite">
 			<CheckIcon width={16} height={16} aria-hidden="true" />
 			<span>{savedText}</span>
 		</div>
 	{/if}
 	{#if errorText}
-		<div class="banner err" role="alert">{errorText}</div>
+		<div class="stage-banner err" role="alert">{errorText}</div>
 	{/if}
 
-	{#each data.stack as group, i (group.id)}
-		{#if data.groupForms[i]}
-			<StackGroupEditor
-				groupForm={data.groupForms[i]}
-				formId={group.id}
-				confirmAction={confirm.enhance}
-				onFeedback={(fb) => (feedback = fb)}
-			/>
-		{/if}
+	{#each data.stack as group (group.id)}
+		<StackGroupEditor
+			{group}
+			formId={group.id}
+			confirmAction={confirm.enhance}
+			onFeedback={(fb) => (feedback = fb)}
+		/>
 	{/each}
 
 	<StackGroupEditor
-		groupForm={data.createForm}
 		formId="new-stack-group"
+		defaultSortOrder={data.stack.length}
 		isNew
 		onFeedback={(fb) => (feedback = fb)}
 	/>
@@ -69,6 +67,9 @@ const errorText = $derived(
 	open={confirm.pending !== null}
 	title={confirm.pending?.title ?? ''}
 	message={confirm.pending?.message ?? ''}
-	onConfirm={confirm.confirm}
+	onConfirm={() => {
+		feedback = null;
+		confirm.confirm();
+	}}
 	onCancel={confirm.cancel}
 />

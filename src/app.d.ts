@@ -6,13 +6,5 @@ declare global {
 		interface Locals {
 			admin: AdminSession | null;
 		}
-		namespace Superforms {
-			type Message = {
-				ok?: boolean;
-				saved?: string;
-				error?: string;
-				updatedAt?: string;
-			};
-		}
 	}
 }

@@ -1,6 +1,13 @@
 import { pickLocale } from '$lib/i18n/ui';
-import type { GalleryItem, Locale, Profile, Project, StackGroup } from '$lib/schemas/content';
-import type { PublicRoute } from './meta';
+import {
+	type GalleryItem,
+	type Locale,
+	type Profile,
+	type Project,
+	type StackGroup,
+	isHttpUrl
+} from '$lib/schemas/content';
+import { type PublicRoute, maxIsoDate } from './meta';
 
 export interface JsonLdInput {
 	siteUrl: string;
@@ -15,11 +22,6 @@ export interface JsonLdInput {
 	stack?: StackGroup[];
 }
 
-function maxIsoDate(dates: string[]): string {
-	const valid = dates.filter((d) => !Number.isNaN(Date.parse(d))).sort();
-	return valid.at(-1) ?? new Date().toISOString();
-}
-
 function resolveAbsoluteUrl(base: string, maybeRelative: string): string {
 	try {
 		return new URL(maybeRelative, `${base}/`).toString();
@@ -29,14 +31,14 @@ function resolveAbsoluteUrl(base: string, maybeRelative: string): string {
 }
 
 /**
- * Drops empty values and generic bare-root URLs (e.g. placeholder https://www.linkedin.com)
- * so Person.sameAs only advertises actual identity profiles.
+ * Drops empty values, non-http(s) URLs, and generic bare-root URLs (e.g. placeholder
+ * https://www.linkedin.com) so Person.sameAs only advertises actual identity profiles.
  */
 function sanitizeSameAs(urls: string[]): string[] {
 	const result: string[] = [];
 	for (const raw of urls) {
 		const trimmed = raw.trim();
-		if (!trimmed) continue;
+		if (!trimmed || !isHttpUrl(trimmed)) continue;
 		try {
 			const parsed = new URL(trimmed);
 			const path = parsed.pathname.replace(/\/+$/, '');

@@ -1,10 +1,5 @@
-import {
-	MS_PER_DAY,
-	getMessageCutoffMs,
-	getMessageExpireAtMs,
-	isMessageExpired
-} from '$lib/messaging/retention';
-import { type ContactMessage, contactMessageSchema } from '$lib/schemas/content';
+import { getMessageExpireAtMs, isMessageExpired } from '$lib/messaging/retention';
+import { type ContactMessage, contactMessageSchema, safeDocIdSchema } from '$lib/schemas/content';
 import { type Firestore, Timestamp } from '@google-cloud/firestore';
 
 const FIRESTORE_BATCH_LIMIT = 500;
@@ -27,11 +22,24 @@ function toMessageDocument(message: ContactMessage): FirestoreMessageDocument {
 	};
 }
 
+function parseSafeIds(ids: readonly string[]): string[] {
+	const valid: string[] = [];
+	const seen = new Set<string>();
+	for (const raw of ids) {
+		const parsed = safeDocIdSchema.safeParse(raw);
+		if (parsed.success && !seen.has(parsed.data)) {
+			seen.add(parsed.data);
+			valid.push(parsed.data);
+		}
+	}
+	return valid;
+}
+
 /**
  * Admin-only `messages/{id}` Firestore collection store with two-layer 1-year retention:
  * 1. Persists a native Firestore `Timestamp` in `expireAt` (`createdAt + 365 days`) and lazily
  *    backfills legacy documents so Firestore's managed TTL deletes expired messages even at zero traffic.
- * 2. Enforces exact 365-day expiration immediately on reads, updates, and periodic purges so expired
+ * 2. Enforces exact 365-day expiration immediately on reads and read-state updates so expired
  *    messages never linger during Firestore TTL's background sweep window.
  */
 export class FirestoreMessageStore {
@@ -53,7 +61,9 @@ export class FirestoreMessageStore {
 	}
 
 	async getMessages(now = Date.now()): Promise<ContactMessage[]> {
-		const snap = await this.db.collection('messages').orderBy('createdAt', 'desc').get();
+		// Fetch without `.orderBy('createdAt')` so malformed docs lacking `createdAt`
+		// still reach `safeParse` and get logged cleanly; sort valid entries newest-first in JS.
+		const snap = await this.db.collection('messages').get();
 		const messages: ContactMessage[] = [];
 		const expiredIds: string[] = [];
 		const needsTtlBackfill: Array<{ id: string; expireAt: Timestamp }> = [];
@@ -81,6 +91,8 @@ export class FirestoreMessageStore {
 				});
 			}
 		}
+
+		messages.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
 		if (expiredIds.length > 0) {
 			try {
@@ -114,7 +126,9 @@ export class FirestoreMessageStore {
 	}
 
 	async setMessageRead(id: string, read: boolean, now = Date.now()): Promise<boolean> {
-		const ref = this.db.collection('messages').doc(id);
+		const parsedId = safeDocIdSchema.safeParse(id);
+		if (!parsedId.success) return false;
+		const ref = this.db.collection('messages').doc(parsedId.data);
 		const snap = await ref.get();
 		if (!snap.exists) return false;
 		const parsed = contactMessageSchema.safeParse({ ...snap.data(), id: snap.id });
@@ -140,7 +154,7 @@ export class FirestoreMessageStore {
 	}
 
 	async setMessagesRead(ids: string[], read: boolean, now = Date.now()): Promise<number> {
-		const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+		const uniqueIds = parseSafeIds(ids);
 		if (uniqueIds.length === 0) return 0;
 
 		const col = this.db.collection('messages');
@@ -176,43 +190,15 @@ export class FirestoreMessageStore {
 	}
 
 	async deleteMessage(id: string): Promise<void> {
-		await this.db.collection('messages').doc(id).delete();
+		const docId = safeDocIdSchema.parse(id);
+		await this.db.collection('messages').doc(docId).delete();
 	}
 
 	async deleteMessages(ids: string[]): Promise<number> {
-		const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+		const uniqueIds = parseSafeIds(ids);
 		if (uniqueIds.length === 0) return 0;
 
-		const snaps = await this.getSnapshotsInBatches(uniqueIds);
-		const existingIds = snaps.filter((snap) => snap.exists).map((snap) => snap.id);
-
-		if (existingIds.length > 0) {
-			await this.deleteIdsInBatches(existingIds);
-		}
-
-		return existingIds.length;
-	}
-
-	async purgeExpiredMessages(now = Date.now()): Promise<number> {
-		// Pad the single-field string range query by +1 day to handle any non-Z timezone offsets,
-		// then verify exact millisecond expiry with isMessageExpired().
-		const queryUpperBoundIso = new Date(getMessageCutoffMs(now) + MS_PER_DAY).toISOString();
-		const snap = await this.db
-			.collection('messages')
-			.where('createdAt', '<', queryUpperBoundIso)
-			.get();
-
-		const expiredIds: string[] = [];
-		for (const doc of snap.docs) {
-			const raw = doc.data();
-			const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : '';
-			if (createdAt && isMessageExpired(createdAt, now)) {
-				expiredIds.push(doc.id);
-			}
-		}
-
-		if (expiredIds.length === 0) return 0;
-		await this.deleteIdsInBatches(expiredIds);
-		return expiredIds.length;
+		await this.deleteIdsInBatches(uniqueIds);
+		return uniqueIds.length;
 	}
 }

@@ -7,10 +7,11 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	const errors: string[] = [];
 	page.on('pageerror', (err) => errors.push(err.message));
 
-	await page.goto('/');
+	const docResp = await page.goto('/');
+	expect(docResp?.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
+	expect(docResp?.headers()['x-frame-options']).toBe('DENY');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	await expect(page.getByRole('heading', { level: 1, name: 'Konsta Janhunen' })).toBeVisible();
-	await expect(page.locator('.stage-kicker')).toHaveCount(0);
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/$/);
 	await expect(page.locator('link[rel="alternate"][hreflang="fi"]')).toHaveAttribute(
 		'href',
@@ -23,12 +24,10 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 		.getByRole('link', { name: /Projects & Images/i })
 		.click();
 	await expect(page).toHaveURL(/\/projects$/);
-	await expect(page.locator('.stage-kicker')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Sanakenno' })).toBeVisible();
 
 	await page.getByRole('link', { name: /Tech Stack/i }).click();
 	await expect(page).toHaveURL(/\/stack$/);
-	await expect(page.locator('.stage-kicker')).toHaveCount(0);
 	await expect(page.getByText('SvelteKit & React')).toBeVisible();
 
 	// Bilingual switch to Finnish preserves current section
@@ -47,7 +46,6 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	// Contact form submits cleanly via headless ALTCHA + server action and blocks password-manager login prompts
 	await page.getByRole('link', { name: /Viesti/i }).click();
 	await expect(page).toHaveURL(/\/fi\/contact$/);
-	await expect(page.locator('.stage-kicker')).toHaveCount(0);
 	await expect(page.getByText('hello@erez.ac').first()).toBeVisible();
 	await expect(page.locator('main')).not.toContainText('hello@erez.ac');
 	await expect(page.locator('#msg-hint')).toHaveText('Enintään 500 merkkiä.');
@@ -313,8 +311,10 @@ test('contact form handles unexpected 403/server errors cleanly without unhandle
 	expect(submittedAltchaPayloads[1]).toBeTruthy();
 	expect(submittedAltchaPayloads[1]).not.toBe(submittedAltchaPayloads[0]);
 
-	// Finnish locale surfaces localized fallback alert cleanly
-	await page.goto('/fi/contact');
+	// Switching to Finnish via client-side locale toggle clears the stale English alert cleanly
+	await page.getByRole('link', { name: /Switch to Finnish/i }).click();
+	await expect(page).toHaveURL(/\/fi\/contact$/);
+	await expect(page.getByRole('alert')).toHaveCount(0);
 	await page.getByLabel(/Yhteystietosi/).fill('@fi_visitor');
 	await page.getByLabel(/Viesti/).fill('Testataan virhetilanteen käsittelyä.');
 	await page.getByRole('button', { name: /Lähetä viesti/i }).click();
@@ -484,6 +484,10 @@ test('privacy notice and open-source licenses pages work bilingually and link fr
 	await page.locator('.license-badge', { hasText: 'OFL-1.1' }).first().click();
 	await expect(oflDetails).toHaveAttribute('open', '');
 	await expect(oflDetails.locator('pre')).toContainText('SIL OPEN FONT LICENSE Version 1.1');
+
+	// Direct hash deep-linking opens the matching license disclosure automatically
+	await page.goto('/licenses#license-MIT');
+	await expect(page.locator('#license-MIT')).toHaveAttribute('open', '');
 });
 
 test('left-pane section navigation never caches stale __data.json and anchors stage view transitions', async ({

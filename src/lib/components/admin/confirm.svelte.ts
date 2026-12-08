@@ -1,4 +1,25 @@
-import type { SubmitFunction } from '@sveltejs/kit';
+import type { ActionResult, SubmitFunction } from '@sveltejs/kit';
+
+export interface AdminFeedback {
+	saved?: string;
+	error?: string;
+	updatedAt?: string;
+}
+
+/**
+ * Extracts a user-facing error message from an ActionResult `error` OR a raw JSON
+ * error response (such as SvelteKit's 403 CSRF `{ message }` where `result.type` is undefined).
+ */
+export function getUnexpectedActionError(result: ActionResult, fallback: string): string | null {
+	if (result.type === 'success' || result.type === 'failure' || result.type === 'redirect') {
+		return null;
+	}
+	if (result.type === 'error') {
+		return result.error?.message || fallback;
+	}
+	const raw = result as { message?: unknown };
+	return typeof raw.message === 'string' && raw.message ? raw.message : fallback;
+}
 
 export interface ConfirmPrompt {
 	title: string;
@@ -12,44 +33,35 @@ export interface PendingConfirm extends ConfirmPrompt {
 
 type SubmitCallback = ReturnType<SubmitFunction>;
 
-export interface ConfirmEnhance {
-	(title: string, message: string, onConfirmed?: () => SubmitCallback): SubmitFunction;
-	(prompt: () => ConfirmPrompt, onConfirmed?: () => SubmitCallback): SubmitFunction;
-}
+/**
+ * Always takes a thunk `() => ConfirmPrompt` because SvelteKit's `use:enhance` action
+ * binds its parameter once on mount and does not expose an `update()` hook.
+ */
+export type ConfirmEnhance = (
+	prompt: () => ConfirmPrompt,
+	onConfirmed?: () => SubmitCallback
+) => SubmitFunction;
 
 export function createConfirmState() {
 	let pending = $state<PendingConfirm | null>(null);
 	let confirmedForm = $state<HTMLFormElement | null>(null);
 
-	function enhance(
-		titleOrPrompt: string | (() => ConfirmPrompt),
-		messageOrCallback?: string | (() => SubmitCallback),
-		maybeCallback?: () => SubmitCallback
-	): SubmitFunction {
+	const enhance: ConfirmEnhance = (prompt, onConfirmed) => {
 		return ({ formElement, cancel }) => {
-			const onConfirmed =
-				typeof titleOrPrompt === 'function'
-					? (messageOrCallback as (() => SubmitCallback) | undefined)
-					: maybeCallback;
-
 			if (confirmedForm === formElement) {
 				confirmedForm = null;
 				return onConfirmed?.();
 			}
 			cancel();
-			const prompt: ConfirmPrompt =
-				typeof titleOrPrompt === 'function'
-					? titleOrPrompt()
-					: { title: titleOrPrompt, message: String(messageOrCallback ?? '') };
-			pending = { ...prompt, form: formElement };
+			pending = { ...prompt(), form: formElement };
 		};
-	}
+	};
 
 	return {
 		get pending() {
 			return pending;
 		},
-		enhance: enhance as ConfirmEnhance,
+		enhance,
 		confirm() {
 			const target = pending?.form;
 			pending = null;

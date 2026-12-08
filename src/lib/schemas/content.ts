@@ -1,5 +1,44 @@
 import { z } from 'zod';
 
+export function isHttpUrl(value: string): boolean {
+	try {
+		const { protocol } = new URL(value);
+		return protocol === 'https:' || protocol === 'http:';
+	} catch {
+		return false;
+	}
+}
+
+export const httpUrlSchema = z
+	.string()
+	.trim()
+	.url('Enter a valid URL')
+	.refine(isHttpUrl, 'URL must use http:// or https://');
+
+export const mediaUrlSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.refine(
+		(val) =>
+			(!val.includes('..') &&
+				/^\/uploads\/(?:projects|gallery)\/[A-Za-z0-9][A-Za-z0-9._-]*$/.test(val)) ||
+			isHttpUrl(val),
+		'Image URL must be a valid http(s) URL or local /uploads/ path'
+	);
+
+export const safeDocIdSchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(128)
+	.regex(/^[A-Za-z0-9_-]+$/, 'Invalid document ID');
+
+export const slugIdSchema = z
+	.string()
+	.trim()
+	.regex(/^[a-z0-9-]+$/, 'Slug must be lowercase letters, numbers, hyphens');
+
 export const localeSchema = z.enum(['en', 'fi']);
 export type Locale = z.infer<typeof localeSchema>;
 
@@ -43,8 +82,8 @@ export const profileSchema = z.object({
 	name: z.string().trim().min(1).max(80),
 	domain: z.string().trim().min(1).max(80),
 	email: localizedEmailSchema,
-	githubUrl: z.string().trim().url(),
-	linkedinUrl: z.string().trim().url(),
+	githubUrl: httpUrlSchema,
+	linkedinUrl: httpUrlSchema,
 	role: localizedTextSchema,
 	statement: localizedTextSchema,
 	introParagraphs: z.object({
@@ -53,45 +92,39 @@ export const profileSchema = z.object({
 	}),
 	highlights: z.array(highlightItemSchema).max(4),
 	sections: sectionVisibilitySchema.default(DEFAULT_SECTION_VISIBILITY),
-	updatedAt: z.string().datetime()
+	updatedAt: z.string().datetime({ offset: true })
 });
 export type Profile = z.infer<typeof profileSchema>;
 
 export const projectImageSchema = z.object({
 	id: z.string().trim().min(1),
-	url: z.string().trim().min(1),
+	url: mediaUrlSchema,
 	alt: localizedTextSchema,
 	caption: localizedTextSchema
 });
 export type ProjectImage = z.infer<typeof projectImageSchema>;
 
 export const projectSchema = z.object({
-	id: z
-		.string()
-		.trim()
-		.regex(/^[a-z0-9-]+$/, 'Slug must be lowercase letters, numbers, hyphens'),
+	id: slugIdSchema,
 	title: z.string().trim().min(1).max(100),
-	url: z.string().trim().url().optional().or(z.literal('')),
+	url: httpUrlSchema.optional().or(z.literal('')),
 	urlLabel: z.string().trim().max(80).optional().or(z.literal('')),
 	summary: localizedTextSchema,
 	images: z.array(projectImageSchema).max(6).default([]),
 	sortOrder: z.number().int().min(0).default(0),
 	published: z.boolean().default(true),
-	updatedAt: z.string().datetime()
+	updatedAt: z.string().datetime({ offset: true })
 });
 export type Project = z.infer<typeof projectSchema>;
 
 export const galleryItemSchema = z.object({
-	id: z
-		.string()
-		.trim()
-		.regex(/^[a-z0-9-]+$/),
-	url: z.string().trim().min(1),
+	id: slugIdSchema,
+	url: mediaUrlSchema,
 	title: localizedTextSchema,
 	caption: localizedTextSchema,
 	sortOrder: z.number().int().min(0).default(0),
 	published: z.boolean().default(true),
-	updatedAt: z.string().datetime()
+	updatedAt: z.string().datetime({ offset: true })
 });
 export type GalleryItem = z.infer<typeof galleryItemSchema>;
 
@@ -102,15 +135,12 @@ export const stackEntrySchema = z.object({
 });
 
 export const stackGroupSchema = z.object({
-	id: z
-		.string()
-		.trim()
-		.regex(/^[a-z0-9-]+$/),
+	id: slugIdSchema,
 	icon: z.enum(['monitor', 'server', 'database', 'shield']).default('monitor'),
 	category: localizedTextSchema,
 	entries: z.array(stackEntrySchema).min(1).max(10),
 	sortOrder: z.number().int().min(0).default(0),
-	updatedAt: z.string().datetime()
+	updatedAt: z.string().datetime({ offset: true })
 });
 export type StackGroup = z.infer<typeof stackGroupSchema>;
 
@@ -126,30 +156,13 @@ export const contactTypeSchema = z.enum(['email', 'handle', 'other']);
 export type ContactType = z.infer<typeof contactTypeSchema>;
 
 export const contactMessageSchema = z.object({
-	id: z.string().trim().min(1),
+	id: safeDocIdSchema,
 	name: z.string().max(80).default(''),
 	contact: z.string().trim().min(2).max(120),
 	contactType: contactTypeSchema.default('other'),
 	message: z.string().trim().min(5).max(500),
 	locale: localeSchema.default('en'),
 	read: z.boolean().default(false),
-	createdAt: z.string().datetime()
+	createdAt: z.string().datetime({ offset: true })
 });
 export type ContactMessage = z.infer<typeof contactMessageSchema>;
-
-export const contactFormSchema = z.object({
-	name: z.string().trim().max(80, 'Name must be 80 characters or fewer').optional().default(''),
-	contact: z
-		.string()
-		.trim()
-		.min(2, 'Please provide an email, @handle, or other way to reach you')
-		.max(120, 'Contact info must be 120 characters or fewer'),
-	message: z
-		.string()
-		.trim()
-		.min(5, 'Message must be at least 5 characters')
-		.max(500, 'Message must be 500 characters or fewer'),
-	website: z.string().max(0).optional().default(''), // Honeypot anti-spam field
-	altcha: z.string().optional().default('') // Solved headless ALTCHA proof-of-work payload
-});
-export type ContactFormInput = z.infer<typeof contactFormSchema>;

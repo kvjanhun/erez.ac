@@ -1,19 +1,20 @@
 import { createDefaultContent } from '$lib/server/content/defaults';
 import { describe, expect, it } from 'vitest';
 import {
-	contactFormSchema,
 	contactMessageSchema,
+	httpUrlSchema,
 	localizedEmailSchema,
+	mediaUrlSchema,
 	projectSchema,
 	siteContentSchema
 } from './content';
 import legacyProdV1 from './fixtures/legacy-prod-v1.json';
 import {
+	createContactFormSchema,
 	profileFormSchema,
 	profileToFormData,
 	projectImageMetadataSchema,
-	stackGroupFormSchema,
-	stackGroupToFormData
+	stackGroupFormSchema
 } from './forms';
 
 describe('content & contact Zod schemas', () => {
@@ -69,6 +70,7 @@ describe('content & contact Zod schemas', () => {
 	});
 
 	it('validates contact input with optional name, unverified contact, and 500-char message cap', () => {
+		const contactFormSchema = createContactFormSchema('en');
 		expect(
 			contactFormSchema.safeParse({
 				contact: '@ada_dev',
@@ -142,7 +144,13 @@ describe('content & contact Zod schemas', () => {
 		expect(group).toBeDefined();
 		if (!group) return;
 
-		const formData = stackGroupToFormData(group);
+		const formData = {
+			id: group.id,
+			icon: group.icon,
+			category: { ...group.category },
+			entries: group.entries.map((e) => ({ ...e, note: { ...e.note } })),
+			sortOrder: group.sortOrder
+		};
 		expect(stackGroupFormSchema.safeParse(formData).success).toBe(true);
 
 		const firstEntry = formData.entries[0];
@@ -185,5 +193,34 @@ describe('content & contact Zod schemas', () => {
 				captionFi: 'FI cap'
 			}).success
 		).toBe(false);
+	});
+
+	it('rejects non-http(s) URL schemes and invalid local media paths', () => {
+		expect(httpUrlSchema.safeParse('https://erez.ac').success).toBe(true);
+		expect(httpUrlSchema.safeParse('javascript:alert(1)').success).toBe(false);
+		expect(httpUrlSchema.safeParse('data:text/html,<script>alert(1)</script>').success).toBe(false);
+
+		expect(mediaUrlSchema.safeParse('/uploads/projects/shot.webp').success).toBe(true);
+		expect(
+			mediaUrlSchema.safeParse('https://storage.googleapis.com/bucket/gallery/a.png').success
+		).toBe(true);
+		expect(mediaUrlSchema.safeParse('/uploads/.gitkeep').success).toBe(false);
+		expect(mediaUrlSchema.safeParse('/uploads/projects/..').success).toBe(false);
+		expect(mediaUrlSchema.safeParse('/uploads/projects/.gitkeep').success).toBe(false);
+		expect(mediaUrlSchema.safeParse('javascript:alert(1)').success).toBe(false);
+	});
+
+	it('localizes contact form validation messages for EN and FI', () => {
+		const enRes = createContactFormSchema('en').safeParse({ contact: 'a', message: 'hi' });
+		expect(enRes.success).toBe(false);
+		if (!enRes.success) {
+			expect(enRes.error.flatten().fieldErrors.message?.[0]).toContain('at least 5 characters');
+		}
+
+		const fiRes = createContactFormSchema('fi').safeParse({ contact: 'a', message: 'hi' });
+		expect(fiRes.success).toBe(false);
+		if (!fiRes.success) {
+			expect(fiRes.error.flatten().fieldErrors.message?.[0]).toContain('vähintään 5 merkkiä');
+		}
 	});
 });

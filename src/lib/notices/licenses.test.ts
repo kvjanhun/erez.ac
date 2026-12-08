@@ -27,9 +27,7 @@ const CLIENT_SHIPPED_DEV_PACKAGES = [
 const TRANSITIVE_CLIENT_PARENTS: Record<string, string> = {
 	devalue: '@sveltejs/kit',
 	clsx: 'svelte',
-	'esm-env': 'svelte',
-	'ts-deepmerge': 'sveltekit-superforms',
-	'memoize-weak': 'sveltekit-superforms'
+	'esm-env': 'svelte'
 };
 
 function readInstalledPackageJson(pkgName: string, fromParent?: string): PackageJson | null {
@@ -68,8 +66,6 @@ describe('open-source license attribution catalog', () => {
 
 		expect(byId.get('OFL-1.1')?.text).toContain('SIL OPEN FONT LICENSE Version 1.1');
 		expect(byId.get('MIT')?.text).toContain('Permission is hereby granted');
-		expect(byId.get('ISC')?.text).toContain('Permission to use, copy, modify');
-		expect(byId.get('ISC')?.text).toContain('PERFORMANCE OF THIS SOFTWARE.');
 		expect(byId.get('Apache-2.0')?.text).toContain('Apache License');
 	});
 

@@ -1,36 +1,34 @@
-import { type ValidationAdapter, zod as rawZod } from 'sveltekit-superforms/adapters';
+import { UI_COPY } from '$lib/i18n/ui';
 import { z } from 'zod';
 import {
+	type Locale,
 	type Profile,
-	type Project,
-	type StackGroup,
 	highlightItemSchema,
 	localizedEmailSchema,
 	localizedTextSchema,
 	profileSchema,
 	projectSchema,
+	slugIdSchema,
 	stackEntrySchema,
 	stackGroupSchema
 } from './content';
-
-/**
- * Bridges Zod v3 schemas with sveltekit-superforms under strict `noUncheckedIndexedAccess`
- * while preserving exact schema input/output type inference.
- */
-export function zodAdapter<T extends z.ZodType<Record<string, unknown>, z.ZodTypeDef, unknown>>(
-	schema: T
-): ValidationAdapter<z.infer<T>, Record<string, unknown>> {
-	return rawZod(schema as unknown as Parameters<typeof rawZod>[0]) as unknown as ValidationAdapter<
-		z.infer<T>,
-		Record<string, unknown>
-	>;
-}
 
 export function parseParagraphs(raw: string): string[] {
 	return raw
 		.split(/\n{2,}/)
 		.map((s) => s.trim())
 		.filter(Boolean);
+}
+
+export function createContactFormSchema(locale: Locale) {
+	const v = UI_COPY[locale].contact.validation;
+	return z.object({
+		name: z.string().trim().max(80, v.nameMax).optional().default(''),
+		contact: z.string().trim().min(2, v.contactMin).max(120, v.contactMax),
+		message: z.string().trim().min(5, v.messageMin).max(500, v.messageMax),
+		website: z.string().optional().default(''),
+		altcha: z.string().optional().default('')
+	});
 }
 
 export const profileFormSchema = z.object({
@@ -94,19 +92,6 @@ export const projectFormSchema = z.object({
 });
 export type ProjectFormInput = z.infer<typeof projectFormSchema>;
 
-export function projectToFormData(project: Project): ProjectFormInput {
-	return {
-		id: project.id,
-		title: project.title,
-		url: project.url ?? '',
-		urlLabel: project.urlLabel ?? '',
-		summaryEn: project.summary.en,
-		summaryFi: project.summary.fi,
-		sortOrder: project.sortOrder,
-		published: project.published
-	};
-}
-
 export const projectImageMetadataSchema = z.object({
 	projectId: projectSchema.shape.id,
 	imageId: z.string().trim().min(1, 'Missing image ID.'),
@@ -125,6 +110,17 @@ export const galleryFormSchema = z.object({
 });
 export type GalleryFormInput = z.infer<typeof galleryFormSchema>;
 
+export const galleryUpdateFormSchema = z.object({
+	id: slugIdSchema,
+	titleEn: z.string().trim().min(1, 'English title is required'),
+	titleFi: z.string().trim().min(1, 'Finnish title is required'),
+	captionEn: z.string().trim().min(1, 'English caption is required'),
+	captionFi: z.string().trim().min(1, 'Finnish caption is required'),
+	sortOrder: z.coerce.number().int().min(0).default(0),
+	published: z.boolean().default(true)
+});
+export type GalleryUpdateFormInput = z.infer<typeof galleryUpdateFormSchema>;
+
 export const stackGroupFormSchema = z.object({
 	id: stackGroupSchema.shape.id,
 	icon: stackGroupSchema.shape.icon,
@@ -140,13 +136,3 @@ export const stackGroupFormSchema = z.object({
 	sortOrder: z.coerce.number().int().min(0).default(0)
 });
 export type StackGroupFormInput = z.infer<typeof stackGroupFormSchema>;
-
-export function stackGroupToFormData(group: StackGroup): StackGroupFormInput {
-	return {
-		id: group.id,
-		icon: group.icon,
-		category: { ...group.category },
-		entries: group.entries.map((e) => ({ ...e, note: { ...e.note } })),
-		sortOrder: group.sortOrder
-	};
-}

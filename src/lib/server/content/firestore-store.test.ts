@@ -1,3 +1,4 @@
+import legacyProdV1 from '$lib/schemas/fixtures/legacy-prod-v1.json';
 import { type Firestore, Timestamp } from '@google-cloud/firestore';
 import { describe, expect, it, vi } from 'vitest';
 import { MESSAGE_RETENTION_MS, MS_PER_DAY } from '../../messaging/retention';
@@ -85,32 +86,43 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 
 	const db = {
 		collection(colName: string) {
+			const snapshotFrom = (entries: Array<[string, Record<string, unknown>]>) => ({
+				empty: entries.length === 0,
+				docs: entries.map(([id, data]) => ({
+					id,
+					exists: true,
+					data: () => cloneDocData(data)
+				}))
+			});
+
 			return {
 				doc(docId: string) {
+					if (!docId || docId.includes('/')) {
+						throw new Error(`Invalid Firestore document ID: ${docId}`);
+					}
 					return makeDocRef(colName, docId);
+				},
+				async get() {
+					return snapshotFrom([...getCol(colName).entries()]);
 				},
 				orderBy(field: string, direction: 'asc' | 'desc' = 'asc') {
 					return {
 						async get() {
-							const entries = [...getCol(colName).entries()].sort(([, a], [, b]) => {
-								const rawA = a[field];
-								const rawB = b[field];
-								if (typeof rawA === 'string' || typeof rawB === 'string') {
-									const cmp = String(rawA ?? '').localeCompare(String(rawB ?? ''));
-									return direction === 'asc' ? cmp : -cmp;
-								}
-								const av = Number(rawA ?? 0);
-								const bv = Number(rawB ?? 0);
-								return direction === 'asc' ? av - bv : bv - av;
-							});
-							return {
-								empty: entries.length === 0,
-								docs: entries.map(([id, data]) => ({
-									id,
-									exists: true,
-									data: () => cloneDocData(data)
-								}))
-							};
+							// Match real Cloud Firestore semantics: orderBy() excludes docs missing the ordered field.
+							const entries = [...getCol(colName).entries()]
+								.filter(([, data]) => data[field] !== undefined)
+								.sort(([, a], [, b]) => {
+									const rawA = a[field];
+									const rawB = b[field];
+									if (typeof rawA === 'string' || typeof rawB === 'string') {
+										const cmp = String(rawA ?? '').localeCompare(String(rawB ?? ''));
+										return direction === 'asc' ? cmp : -cmp;
+									}
+									const av = Number(rawA ?? 0);
+									const bv = Number(rawB ?? 0);
+									return direction === 'asc' ? av - bv : bv - av;
+								});
+							return snapshotFrom(entries);
 						}
 					};
 				},
@@ -123,14 +135,7 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 								if (op === '<') return raw < value;
 								return false;
 							});
-							return {
-								empty: entries.length === 0,
-								docs: entries.map(([id, data]) => ({
-									id,
-									exists: true,
-									data: () => cloneDocData(data)
-								}))
-							};
+							return snapshotFrom(entries);
 						}
 					};
 				}
@@ -231,6 +236,32 @@ describe('FirestoreContentStore contract', () => {
 		const afterDelete = await contentStore.getSiteContent();
 		expect(afterDelete.projects.map((p) => p.id)).toEqual(['first']);
 		expect(afterDelete.gallery).toHaveLength(0);
+	});
+
+	it('loads frozen legacy v1 documents omitting sortOrder without dropping them', async () => {
+		const { db } = createFakeFirestore({
+			site: {
+				profile: legacyProdV1.profile as unknown as Record<string, unknown>
+			},
+			projects: {
+				sanakenno: legacyProdV1.projects[0] as unknown as Record<string, unknown>
+			},
+			gallery: {
+				'photo-001': legacyProdV1.gallery[0] as unknown as Record<string, unknown>
+			},
+			stack: {
+				interface: legacyProdV1.stack[0] as unknown as Record<string, unknown>
+			}
+		});
+
+		const contentStore = new FirestoreContentStore(db);
+		const loaded = await contentStore.getSiteContent();
+
+		expect(loaded.profile.email).toEqual({ en: 'hello@erez.ac', fi: 'hello@erez.ac' });
+		expect(loaded.projects.map((p) => p.id)).toEqual(['sanakenno']);
+		expect(loaded.projects[0]?.sortOrder).toBe(0);
+		expect(loaded.gallery.map((g) => g.id)).toEqual(['photo-001']);
+		expect(loaded.stack.map((s) => s.id)).toEqual(['interface']);
 	});
 
 	it('skips corrupt documents and falls back on invalid profile instead of crashing the site', async () => {
@@ -374,8 +405,9 @@ describe('FirestoreContentStore contract', () => {
 		expect(store.get('messages')?.get('b3')?.read).toBe(true);
 		expect(store.get('messages')?.get('b1')?.expireAt).toBeInstanceOf(Timestamp);
 
-		expect(await contentStore.deleteMessages(['b1', 'b2', 'missing'])).toBe(2);
-		expect(stats.batchGets).toBe(2);
+		// deleteMessages batches deletes directly without paying N extra getAll reads, ignoring unsafe IDs
+		expect(await contentStore.deleteMessages(['b1', 'b2', 'bad/path'])).toBe(2);
+		expect(stats.batchGets).toBe(1);
 		expect(stats.singleGets).toBe(0);
 		expect(store.get('messages')?.has('b1')).toBe(false);
 		expect(store.get('messages')?.has('b2')).toBe(false);
@@ -454,26 +486,17 @@ describe('FirestoreContentStore contract', () => {
 		expect(stats.deletes).toBe(deletesAfterFirst);
 	});
 
-	it('purges expired messages via range query including timezone offsets and rejects read toggles on expired docs', async () => {
+	it('rejects read toggles on expired docs, handles timezone offsets, and deletes expired docs immediately', async () => {
 		const { db, store } = createFakeFirestore({
 			messages: {
 				'keep-364d': {
 					name: 'Almost Year',
 					contact: 'keep@example.com',
 					contactType: 'email',
-					message: '364.5 days old, inside +1d query margin but not expired',
+					message: '364.5 days old, within one-year retention',
 					locale: 'en',
 					read: false,
 					createdAt: new Date(NOW - MESSAGE_RETENTION_MS + 12 * 3_600_000).toISOString()
-				},
-				'expired-utc': {
-					name: 'Expired UTC',
-					contact: 'utc@example.com',
-					contactType: 'email',
-					message: 'Expired in UTC',
-					locale: 'en',
-					read: false,
-					createdAt: new Date(NOW - 380 * MS_PER_DAY).toISOString()
 				},
 				'expired-tz': {
 					name: 'Expired Offset',
@@ -489,11 +512,9 @@ describe('FirestoreContentStore contract', () => {
 		});
 
 		const contentStore = new FirestoreContentStore(db);
-		expect(await contentStore.purgeExpiredMessages(NOW)).toBe(2);
-		expect(store.get('messages')?.has('keep-364d')).toBe(true);
-		expect(store.get('messages')?.has('expired-utc')).toBe(false);
+		const active = await contentStore.getMessages(NOW);
+		expect(active.map((m) => m.id)).toEqual(['keep-364d']);
 		expect(store.get('messages')?.has('expired-tz')).toBe(false);
-		expect(await contentStore.purgeExpiredMessages(NOW)).toBe(0);
 
 		// Attempting to mark an expired message read deletes it instead of updating
 		await contentStore.saveMessage({
@@ -523,5 +544,9 @@ describe('FirestoreContentStore contract', () => {
 		expect(await contentStore.setMessagesRead(['late-expired-2', 'keep-364d'], true, NOW)).toBe(1);
 		expect(store.get('messages')?.has('late-expired-2')).toBe(false);
 		expect(store.get('messages')?.get('keep-364d')?.read).toBe(true);
+
+		// Rejects unsafe document IDs containing path separators
+		await expect(contentStore.deleteProject('bad/id')).rejects.toThrow();
+		expect(await contentStore.setMessageRead('bad/id', true, NOW)).toBe(false);
 	});
 });
