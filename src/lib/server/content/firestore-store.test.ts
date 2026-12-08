@@ -1,21 +1,49 @@
-import type { Firestore } from '@google-cloud/firestore';
+import { type Firestore, Timestamp } from '@google-cloud/firestore';
 import { describe, expect, it, vi } from 'vitest';
+import { MESSAGE_RETENTION_MS, MS_PER_DAY } from '../../messaging/retention';
 import { createDefaultContent } from './defaults';
 import { FirestoreContentStore } from './firestore-store';
 
 type StoredCollections = Map<string, Map<string, Record<string, unknown>>>;
 
+function cloneFirestoreValue(value: unknown): unknown {
+	if (value instanceof Timestamp) {
+		return Timestamp.fromMillis(value.toMillis());
+	}
+	if (Array.isArray(value)) {
+		return value.map(cloneFirestoreValue);
+	}
+	if (value && typeof value === 'object') {
+		const out: Record<string, unknown> = {};
+		for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+			out[k] = cloneFirestoreValue(v);
+		}
+		return out;
+	}
+	return value;
+}
+
+function cloneDocData(data: Record<string, unknown>): Record<string, unknown> {
+	return cloneFirestoreValue(data) as Record<string, unknown>;
+}
+
 /**
  * Minimal in-memory Firestore fake implementing the exact subset of APIs
- * used by FirestoreContentStore (collection, doc, get, set, delete, orderBy, batch).
+ * used by FirestoreContentStore (collection, doc, get, set, update, delete, orderBy, where, batch).
  */
 function createFakeFirestore(initial?: Record<string, Record<string, Record<string, unknown>>>) {
 	const store: StoredCollections = new Map();
 	if (initial) {
 		for (const [col, docs] of Object.entries(initial)) {
-			store.set(col, new Map(Object.entries(docs)));
+			const map = new Map<string, Record<string, unknown>>();
+			for (const [id, data] of Object.entries(docs)) {
+				map.set(id, cloneDocData(data));
+			}
+			store.set(col, map);
 		}
 	}
+
+	const stats = { updates: 0, deletes: 0 };
 
 	const getCol = (name: string) => {
 		let col = store.get(name);
@@ -34,13 +62,22 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 			return {
 				id: docId,
 				exists: val !== undefined,
-				data: () => (val ? structuredClone(val) : undefined)
+				data: () => (val ? cloneDocData(val) : undefined)
 			};
 		},
 		async set(data: Record<string, unknown>) {
-			getCol(colName).set(docId, structuredClone(data));
+			getCol(colName).set(docId, cloneDocData(data));
+		},
+		async update(patch: Record<string, unknown>) {
+			const existing = getCol(colName).get(docId);
+			if (!existing) {
+				throw new Error(`NOT_FOUND: ${colName}/${docId}`);
+			}
+			stats.updates += 1;
+			getCol(colName).set(docId, { ...existing, ...cloneDocData(patch) });
 		},
 		async delete() {
+			stats.deletes += 1;
 			getCol(colName).delete(docId);
 		}
 	});
@@ -70,7 +107,27 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 								docs: entries.map(([id, data]) => ({
 									id,
 									exists: true,
-									data: () => structuredClone(data)
+									data: () => cloneDocData(data)
+								}))
+							};
+						}
+					};
+				},
+				where(field: string, op: '<', value: string) {
+					return {
+						async get() {
+							const entries = [...getCol(colName).entries()].filter(([, data]) => {
+								const raw = data[field];
+								if (typeof raw !== 'string') return false;
+								if (op === '<') return raw < value;
+								return false;
+							});
+							return {
+								empty: entries.length === 0,
+								docs: entries.map(([id, data]) => ({
+									id,
+									exists: true,
+									data: () => cloneDocData(data)
 								}))
 							};
 						}
@@ -83,11 +140,12 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 			return {
 				set(ref: { __col: string; __id: string }, data: Record<string, unknown>) {
 					ops.push(() => {
-						getCol(ref.__col).set(ref.__id, structuredClone(data));
+						getCol(ref.__col).set(ref.__id, cloneDocData(data));
 					});
 				},
 				delete(ref: { __col: string; __id: string }) {
 					ops.push(() => {
+						stats.deletes += 1;
 						getCol(ref.__col).delete(ref.__id);
 					});
 				},
@@ -98,10 +156,12 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 		}
 	};
 
-	return { db: db as unknown as Firestore, store };
+	return { db: db as unknown as Firestore, store, stats };
 }
 
 describe('FirestoreContentStore contract', () => {
+	const NOW = Date.parse('2026-12-08T12:00:00.000Z');
+
 	it('auto-seeds empty Firestore on first boot and persists granular documents', async () => {
 		const { db, store } = createFakeFirestore();
 		const contentStore = new FirestoreContentStore(db);
@@ -188,7 +248,7 @@ describe('FirestoreContentStore contract', () => {
 		errSpy.mockRestore();
 	});
 
-	it('stores contact messages in messages/{id} sorted newest-first, skips corrupt docs, and keeps them out of public SiteContent', async () => {
+	it('stores contact messages with native TTL expireAt sorted newest-first, skips corrupt docs, and keeps them out of public SiteContent', async () => {
 		const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { db, store } = createFakeFirestore({
 			messages: {
@@ -196,6 +256,9 @@ describe('FirestoreContentStore contract', () => {
 			}
 		});
 		const contentStore = new FirestoreContentStore(db);
+
+		const olderCreatedAt = '2026-12-07T09:00:00.000Z';
+		const newerCreatedAt = '2026-12-07T11:00:00.000Z';
 
 		await contentStore.saveMessage({
 			id: 'msg-older',
@@ -205,7 +268,7 @@ describe('FirestoreContentStore contract', () => {
 			message: 'First hello message',
 			locale: 'en',
 			read: false,
-			createdAt: '2026-12-07T09:00:00.000Z'
+			createdAt: olderCreatedAt
 		});
 		await contentStore.saveMessage({
 			id: 'msg-newer',
@@ -215,16 +278,26 @@ describe('FirestoreContentStore contract', () => {
 			message: 'Second newer message',
 			locale: 'fi',
 			read: false,
-			createdAt: '2026-12-07T11:00:00.000Z'
+			createdAt: newerCreatedAt
 		});
 
-		const loaded = await contentStore.getMessages();
+		// Stored Firestore document includes a native Firestore Timestamp in expireAt = createdAt + 365 days
+		const rawOlder = store.get('messages')?.get('msg-older');
+		expect(rawOlder?.expireAt).toBeInstanceOf(Timestamp);
+		expect((rawOlder?.expireAt as Timestamp).toMillis()).toBe(
+			Date.parse(olderCreatedAt) + MESSAGE_RETENTION_MS
+		);
+
+		const loaded = await contentStore.getMessages(NOW);
 		expect(loaded.map((m) => m.id)).toEqual(['msg-newer', 'msg-older']);
+		// Returned ContactMessage remains pure JSON-serializable without non-POJO Timestamp fields
+		expect('expireAt' in (loaded[0] ?? {})).toBe(false);
 		expect(errSpy).toHaveBeenCalledTimes(1);
 
-		expect(await contentStore.setMessageRead('msg-newer', true)).toBe(true);
-		expect(await contentStore.setMessageRead('missing-id', true)).toBe(false);
-		const afterRead = await contentStore.getMessages();
+		expect(await contentStore.setMessageRead('msg-newer', true, NOW)).toBe(true);
+		expect(await contentStore.setMessageRead('missing-id', true, NOW)).toBe(false);
+		expect(store.get('messages')?.get('msg-newer')?.expireAt).toBeInstanceOf(Timestamp);
+		const afterRead = await contentStore.getMessages(NOW);
 		expect(afterRead.find((m) => m.id === 'msg-newer')?.read).toBe(true);
 
 		await contentStore.deleteMessage('msg-older');
@@ -277,14 +350,162 @@ describe('FirestoreContentStore contract', () => {
 
 		// Only unread valid docs (b1, b3) change state; b2 (already read), corrupt-doc, and missing are skipped
 		expect(
-			await contentStore.setMessagesRead(['b1', 'b1', 'b2', 'b3', 'corrupt-doc', 'missing'], true)
+			await contentStore.setMessagesRead(
+				['b1', 'b1', 'b2', 'b3', 'corrupt-doc', 'missing'],
+				true,
+				NOW
+			)
 		).toBe(2);
 		expect(store.get('messages')?.get('b1')?.read).toBe(true);
 		expect(store.get('messages')?.get('b3')?.read).toBe(true);
+		expect(store.get('messages')?.get('b1')?.expireAt).toBeInstanceOf(Timestamp);
 
 		expect(await contentStore.deleteMessages(['b1', 'b2', 'missing'])).toBe(2);
 		expect(store.get('messages')?.has('b1')).toBe(false);
 		expect(store.get('messages')?.has('b2')).toBe(false);
 		expect(store.get('messages')?.has('b3')).toBe(true);
+	});
+
+	it('automatically deletes messages over 1 year old on read and lazily backfills expireAt onto legacy docs once', async () => {
+		const legacyCreatedAt = new Date(NOW - 30 * MS_PER_DAY).toISOString();
+		const exactYearCreatedAt = new Date(NOW - MESSAGE_RETENTION_MS).toISOString();
+		const justExpiredCreatedAt = new Date(NOW - MESSAGE_RETENTION_MS - 1).toISOString();
+		const veryOldCreatedAt = new Date(NOW - 450 * MS_PER_DAY).toISOString();
+
+		const { db, store, stats } = createFakeFirestore({
+			messages: {
+				'legacy-active': {
+					name: 'Legacy Active',
+					contact: 'legacy@example.com',
+					contactType: 'email',
+					message: 'Saved before expireAt existed',
+					locale: 'en',
+					read: true,
+					createdAt: legacyCreatedAt
+				},
+				'exact-365d': {
+					name: 'Boundary',
+					contact: 'boundary@example.com',
+					contactType: 'email',
+					message: 'Exactly 365 days old',
+					locale: 'en',
+					read: false,
+					createdAt: exactYearCreatedAt,
+					expireAt: Timestamp.fromMillis(Date.parse(exactYearCreatedAt) + MESSAGE_RETENTION_MS)
+				},
+				'expired-1ms': {
+					name: 'Just Expired',
+					contact: 'expired@example.com',
+					contactType: 'email',
+					message: 'One millisecond over 365 days old',
+					locale: 'en',
+					read: false,
+					createdAt: justExpiredCreatedAt
+				},
+				'expired-legacy': {
+					name: 'Old Legacy',
+					contact: 'old@example.com',
+					contactType: 'email',
+					message: 'Over a year old without expireAt',
+					locale: 'fi',
+					read: true,
+					createdAt: veryOldCreatedAt
+				}
+			}
+		});
+
+		const contentStore = new FirestoreContentStore(db);
+		const messages = await contentStore.getMessages(NOW);
+
+		// Only messages <= 365 days survive; expired docs are permanently removed from Firestore
+		expect(messages.map((m) => m.id)).toEqual(['legacy-active', 'exact-365d']);
+		expect(store.get('messages')?.has('expired-1ms')).toBe(false);
+		expect(store.get('messages')?.has('expired-legacy')).toBe(false);
+
+		// Legacy surviving doc gets its native Timestamp expireAt backfilled without clobbering read state
+		const backfilled = store.get('messages')?.get('legacy-active');
+		expect(backfilled?.read).toBe(true);
+		expect(backfilled?.expireAt).toBeInstanceOf(Timestamp);
+		expect((backfilled?.expireAt as Timestamp).toMillis()).toBe(
+			Date.parse(legacyCreatedAt) + MESSAGE_RETENTION_MS
+		);
+		expect(stats.updates).toBe(1);
+
+		// Subsequent read performs zero extra backfill writes or deletes
+		const deletesAfterFirst = stats.deletes;
+		await contentStore.getMessages(NOW);
+		expect(stats.updates).toBe(1);
+		expect(stats.deletes).toBe(deletesAfterFirst);
+	});
+
+	it('purges expired messages via range query including timezone offsets and rejects read toggles on expired docs', async () => {
+		const { db, store } = createFakeFirestore({
+			messages: {
+				'keep-364d': {
+					name: 'Almost Year',
+					contact: 'keep@example.com',
+					contactType: 'email',
+					message: '364.5 days old, inside +1d query margin but not expired',
+					locale: 'en',
+					read: false,
+					createdAt: new Date(NOW - MESSAGE_RETENTION_MS + 12 * 3_600_000).toISOString()
+				},
+				'expired-utc': {
+					name: 'Expired UTC',
+					contact: 'utc@example.com',
+					contactType: 'email',
+					message: 'Expired in UTC',
+					locale: 'en',
+					read: false,
+					createdAt: new Date(NOW - 380 * MS_PER_DAY).toISOString()
+				},
+				'expired-tz': {
+					name: 'Expired Offset',
+					contact: 'tz@example.com',
+					contactType: 'email',
+					message: 'Expired with +02:00 offset',
+					locale: 'fi',
+					read: false,
+					// 2025-12-08T13:59:59+02:00 === 2025-12-08T11:59:59Z (1s over 365 days before NOW)
+					createdAt: '2025-12-08T13:59:59+02:00'
+				}
+			}
+		});
+
+		const contentStore = new FirestoreContentStore(db);
+		expect(await contentStore.purgeExpiredMessages(NOW)).toBe(2);
+		expect(store.get('messages')?.has('keep-364d')).toBe(true);
+		expect(store.get('messages')?.has('expired-utc')).toBe(false);
+		expect(store.get('messages')?.has('expired-tz')).toBe(false);
+		expect(await contentStore.purgeExpiredMessages(NOW)).toBe(0);
+
+		// Attempting to mark an expired message read deletes it instead of updating
+		await contentStore.saveMessage({
+			id: 'late-expired-1',
+			name: 'Late 1',
+			contact: 'late1@example.com',
+			contactType: 'email',
+			message: 'Expired before toggleRead',
+			locale: 'en',
+			read: false,
+			createdAt: new Date(NOW - 400 * MS_PER_DAY).toISOString()
+		});
+		await contentStore.saveMessage({
+			id: 'late-expired-2',
+			name: 'Late 2',
+			contact: 'late2@example.com',
+			contactType: 'email',
+			message: 'Expired before bulkMarkRead',
+			locale: 'en',
+			read: false,
+			createdAt: new Date(NOW - 400 * MS_PER_DAY).toISOString()
+		});
+
+		expect(await contentStore.setMessageRead('late-expired-1', true, NOW)).toBe(false);
+		expect(store.get('messages')?.has('late-expired-1')).toBe(false);
+
+		expect(await contentStore.setMessagesRead(['late-expired-2', 'keep-364d'], true, NOW)).toBe(1);
+		expect(store.get('messages')?.has('late-expired-2')).toBe(false);
+		expect(store.get('messages')?.get('keep-364d')?.read).toBe(true);
 	});
 });

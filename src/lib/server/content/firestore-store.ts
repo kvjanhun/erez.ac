@@ -5,7 +5,6 @@ import {
 	type Project,
 	type SiteContent,
 	type StackGroup,
-	contactMessageSchema,
 	galleryItemSchema,
 	profileSchema,
 	projectSchema,
@@ -13,9 +12,8 @@ import {
 } from '$lib/schemas/content';
 import { Firestore } from '@google-cloud/firestore';
 import { createDefaultContent } from './defaults';
+import { FirestoreMessageStore } from './firestore-messages';
 import type { ContentStore } from './repository';
-
-const FIRESTORE_BATCH_LIMIT = 500;
 
 /**
  * Granular Firestore document layout (no monolithic blob):
@@ -23,10 +21,11 @@ const FIRESTORE_BATCH_LIMIT = 500;
  * - projects/{slug}
  * - gallery/{id}
  * - stack/{id}
- * - messages/{id} (admin-only inbox; never included in public SiteContent)
+ * - messages/{id} (admin-only inbox with 1-year TTL; never included in public SiteContent)
  */
 export class FirestoreContentStore implements ContentStore {
 	private readonly db: Firestore;
+	private readonly messages: FirestoreMessageStore;
 
 	constructor(projectIdOrDb?: string | Firestore) {
 		if (projectIdOrDb && typeof projectIdOrDb !== 'string') {
@@ -34,6 +33,7 @@ export class FirestoreContentStore implements ContentStore {
 		} else {
 			this.db = new Firestore(projectIdOrDb ? { projectId: projectIdOrDb } : {});
 		}
+		this.messages = new FirestoreMessageStore(this.db);
 	}
 
 	async getSiteContent(): Promise<SiteContent> {
@@ -145,81 +145,31 @@ export class FirestoreContentStore implements ContentStore {
 		await this.db.collection('stack').doc(id).delete();
 	}
 
-	async getMessages(): Promise<ContactMessage[]> {
-		const snap = await this.db.collection('messages').orderBy('createdAt', 'desc').get();
-		const messages: ContactMessage[] = [];
-		for (const doc of snap.docs) {
-			const parsed = contactMessageSchema.safeParse({ ...doc.data(), id: doc.id });
-			if (parsed.success) {
-				messages.push(parsed.data);
-			} else {
-				console.error(`[firestore] skipping invalid messages/${doc.id}:`, parsed.error.issues);
-			}
-		}
-		return messages;
+	getMessages(now?: number): Promise<ContactMessage[]> {
+		return this.messages.getMessages(now);
 	}
 
-	async saveMessage(message: ContactMessage): Promise<void> {
-		const validated = contactMessageSchema.parse(message);
-		await this.db.collection('messages').doc(validated.id).set(validated);
+	saveMessage(message: ContactMessage): Promise<void> {
+		return this.messages.saveMessage(message);
 	}
 
-	async setMessageRead(id: string, read: boolean): Promise<boolean> {
-		const ref = this.db.collection('messages').doc(id);
-		const snap = await ref.get();
-		if (!snap.exists) return false;
-		const parsed = contactMessageSchema.safeParse({ ...snap.data(), id: snap.id });
-		if (!parsed.success) return false;
-		await ref.set({ ...parsed.data, read });
-		return true;
+	setMessageRead(id: string, read: boolean, now?: number): Promise<boolean> {
+		return this.messages.setMessageRead(id, read, now);
 	}
 
-	async setMessagesRead(ids: string[], read: boolean): Promise<number> {
-		const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
-		if (uniqueIds.length === 0) return 0;
-
-		const col = this.db.collection('messages');
-		const snaps = await Promise.all(uniqueIds.map((id) => col.doc(id).get()));
-		const updates: Array<{ id: string; data: ContactMessage }> = [];
-
-		for (const snap of snaps) {
-			if (!snap.exists) continue;
-			const parsed = contactMessageSchema.safeParse({ ...snap.data(), id: snap.id });
-			if (!parsed.success || parsed.data.read === read) continue;
-			updates.push({ id: snap.id, data: { ...parsed.data, read } });
-		}
-
-		for (let i = 0; i < updates.length; i += FIRESTORE_BATCH_LIMIT) {
-			const batch = this.db.batch();
-			for (const entry of updates.slice(i, i + FIRESTORE_BATCH_LIMIT)) {
-				batch.set(col.doc(entry.id), entry.data);
-			}
-			await batch.commit();
-		}
-
-		return updates.length;
+	setMessagesRead(ids: string[], read: boolean, now?: number): Promise<number> {
+		return this.messages.setMessagesRead(ids, read, now);
 	}
 
-	async deleteMessage(id: string): Promise<void> {
-		await this.db.collection('messages').doc(id).delete();
+	deleteMessage(id: string): Promise<void> {
+		return this.messages.deleteMessage(id);
 	}
 
-	async deleteMessages(ids: string[]): Promise<number> {
-		const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
-		if (uniqueIds.length === 0) return 0;
+	deleteMessages(ids: string[]): Promise<number> {
+		return this.messages.deleteMessages(ids);
+	}
 
-		const col = this.db.collection('messages');
-		const snaps = await Promise.all(uniqueIds.map((id) => col.doc(id).get()));
-		const existingIds = snaps.filter((snap) => snap.exists).map((snap) => snap.id);
-
-		for (let i = 0; i < existingIds.length; i += FIRESTORE_BATCH_LIMIT) {
-			const batch = this.db.batch();
-			for (const id of existingIds.slice(i, i + FIRESTORE_BATCH_LIMIT)) {
-				batch.delete(col.doc(id));
-			}
-			await batch.commit();
-		}
-
-		return existingIds.length;
+	purgeExpiredMessages(now?: number): Promise<number> {
+		return this.messages.purgeExpiredMessages(now);
 	}
 }

@@ -439,9 +439,11 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	await expect(firstSelectCell).toHaveCSS('background-color', 'rgba(21, 24, 29, 0.06)');
 	await expect(firstSummary).toHaveCSS('background-color', 'rgba(21, 24, 29, 0.06)');
 
-	// Date filter defaults to 366 days, filters older messages automatically, and supports custom N days
+	// Retention indicator is visible; messages older than 1 year are auto-deleted while Last N days narrows within the year
+	await expect(page.getByText('Auto-deleted after 1 year')).toBeVisible();
 	const daysInput = page.getByLabel('Last N days');
-	await expect(daysInput).toHaveValue('366');
+	await expect(daysInput).toHaveValue('');
+	await expect(daysInput).toHaveAttribute('max', '365');
 
 	const storePath = 'data/playwright-test.json';
 	const storeJson = JSON.parse(readFileSync(storePath, 'utf8'));
@@ -452,7 +454,7 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 			name: 'Ten Days Ago',
 			contact: 'tendays@example.com',
 			contactType: 'email',
-			message: 'Sent ten days ago within the default window.',
+			message: 'Sent ten days ago within the one-year retention window.',
 			locale: 'en',
 			read: true,
 			createdAt: new Date(nowMs - 10 * 86_400_000).toISOString()
@@ -462,7 +464,7 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 			name: 'Over One Year',
 			contact: 'archived@example.com',
 			contactType: 'email',
-			message: 'Sent 400 days ago outside the default 366-day window.',
+			message: 'Sent 400 days ago — should be automatically deleted.',
 			locale: 'en',
 			read: true,
 			createdAt: new Date(nowMs - 400 * 86_400_000).toISOString()
@@ -471,37 +473,34 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	writeFileSync(storePath, `${JSON.stringify(storeJson, null, 2)}\n`, 'utf8');
 	await page.reload();
 
-	// Default 366-day filter hides the 400-day-old message while showing the other 3
-	await expect(daysInput).toHaveValue('366');
+	// Loading /admin/messages automatically deletes the 400-day-old message both from UI and persistent storage
 	await expect(rows).toHaveCount(3);
-	await expect(page.getByText('Showing 3 of 4')).toBeVisible();
 	await expect(page.locator('li.msg-row', { hasText: 'Over One Year' })).toHaveCount(0);
+	await expect(page.locator('li.msg-row', { hasText: 'Ten Days Ago' })).toHaveCount(1);
+	const persistedAfterReload = JSON.parse(readFileSync(storePath, 'utf8')) as {
+		messages: Array<{ id: string }>;
+	};
+	expect(persistedAfterReload.messages.some((m) => m.id === 'msg-400d')).toBe(false);
+	expect(persistedAfterReload.messages.some((m) => m.id === 'msg-10d')).toBe(true);
 
-	// Last 7 days excludes the 10-day-old message as well
+	// Last 7 days excludes the 10-day-old message; Clear filters restores all 3 retained messages
 	await daysInput.fill('7');
 	await expect(rows).toHaveCount(2);
+	await expect(page.getByText('Showing 2 of 3')).toBeVisible();
 	await expect(page.locator('li.msg-row', { hasText: 'Ten Days Ago' })).toHaveCount(0);
 
-	// Clearing Last N days reveals the 400-day-old message; Clear filters restores 366
-	await daysInput.fill('');
-	await expect(rows).toHaveCount(4);
-	await expect(page.locator('li.msg-row', { hasText: 'Over One Year' })).toHaveCount(1);
+	await page.getByRole('button', { name: /Clear filters/i }).click();
+	await expect(daysInput).toHaveValue('');
+	await expect(rows).toHaveCount(3);
 
-	// Delete the two seeded date-test messages so subsequent checks run cleanly on the 2 real submissions
+	// Delete the seeded 10-day test message so subsequent checks run cleanly on the 2 real submissions
 	await page
 		.locator('li.msg-row', { hasText: 'Ten Days Ago' })
 		.locator('input[type="checkbox"]')
 		.check();
-	await page
-		.locator('li.msg-row', { hasText: 'Over One Year' })
-		.locator('input[type="checkbox"]')
-		.check();
 	await page.getByRole('button', { name: 'Delete selected' }).click();
 	await page.locator('dialog[open]').getByRole('button', { name: 'Delete selected' }).click();
-	await expect(page.getByRole('status')).toContainText(/Deleted 2 messages/i);
-
-	await page.getByRole('button', { name: /Clear filters/i }).click();
-	await expect(daysInput).toHaveValue('366');
+	await expect(page.getByRole('status')).toContainText(/Deleted 1 message/i);
 	await expect(rows).toHaveCount(2);
 
 	// Filterable search narrows by query, type, and locale cleanly and resets via Clear filters

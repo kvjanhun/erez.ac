@@ -1,7 +1,6 @@
 import type { ContactMessage } from '$lib/schemas/content';
 import { describe, expect, it } from 'vitest';
 import {
-	DEFAULT_LAST_DAYS,
 	DEFAULT_MESSAGE_FILTERS,
 	buildBulkDeletePrompt,
 	contactTypeLabel,
@@ -41,29 +40,18 @@ const SAMPLE_MESSAGES: ContactMessage[] = [
 		locale: 'en',
 		read: false,
 		createdAt: '2026-06-06T12:00:00.000Z'
-	},
-	{
-		id: 'msg-old',
-		name: 'Alan Turing',
-		contact: 'alan@example.com',
-		contactType: 'email',
-		message: 'Older message from over a year ago.',
-		locale: 'en',
-		read: true,
-		createdAt: '2025-10-01T12:00:00.000Z'
 	}
 ];
 
 describe('messages inbox filtering and bulk helpers', () => {
-	it('defaults to filtering the last 366 days and supports custom lastDays or cleared date cutoff', () => {
-		expect(DEFAULT_LAST_DAYS).toBe(366);
-		expect(DEFAULT_MESSAGE_FILTERS.lastDays).toBe(366);
+	it('shows all retained messages by default and supports narrowing by custom lastDays', () => {
+		expect(DEFAULT_MESSAGE_FILTERS.lastDays).toBeNull();
 		expect(hasActiveMessageFilters(DEFAULT_MESSAGE_FILTERS)).toBe(false);
 		expect(hasActiveMessageFilters({ ...DEFAULT_MESSAGE_FILTERS, query: '   ' })).toBe(false);
 		expect(hasActiveMessageFilters({ ...DEFAULT_MESSAGE_FILTERS, lastDays: 30 })).toBe(true);
-		expect(hasActiveMessageFilters({ ...DEFAULT_MESSAGE_FILTERS, lastDays: null })).toBe(true);
+		expect(hasActiveMessageFilters({ ...DEFAULT_MESSAGE_FILTERS, lastDays: 0 })).toBe(false);
 
-		// Default 366-day filter keeps messages within 366 days and hides the 2025 message
+		// Default filters keep all retained messages (older than 1 year are auto-deleted server-side)
 		expect(filterMessages(SAMPLE_MESSAGES, DEFAULT_MESSAGE_FILTERS, NOW).map((m) => m.id)).toEqual([
 			'msg-1',
 			'msg-2',
@@ -84,12 +72,12 @@ describe('messages inbox filtering and bulk helpers', () => {
 			)
 		).toEqual(['msg-1', 'msg-2']);
 
-		// Clearing lastDays (null) reveals older messages too
+		// Last 365 days keeps all three messages within the past year
 		expect(
-			filterMessages(SAMPLE_MESSAGES, { ...DEFAULT_MESSAGE_FILTERS, lastDays: null }, NOW).map(
+			filterMessages(SAMPLE_MESSAGES, { ...DEFAULT_MESSAGE_FILTERS, lastDays: 365 }, NOW).map(
 				(m) => m.id
 			)
-		).toEqual(['msg-1', 'msg-2', 'msg-3', 'msg-old']);
+		).toEqual(['msg-1', 'msg-2', 'msg-3']);
 	});
 
 	it('filters case-insensitively across name, Anonymous fallback, contact, and body with multi-token queries', () => {
@@ -145,7 +133,7 @@ describe('messages inbox filtering and bulk helpers', () => {
 					status: 'unread',
 					contactType: 'other',
 					locale: 'en',
-					lastDays: 366
+					lastDays: 365
 				},
 				NOW
 			).map((m) => m.id)

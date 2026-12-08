@@ -5,13 +5,7 @@ import ContactSectionToggle from '$lib/components/admin/ContactSectionToggle.sve
 import MessageListItem from '$lib/components/admin/MessageListItem.svelte';
 import MessagesToolbar from '$lib/components/admin/MessagesToolbar.svelte';
 import { createConfirmState } from '$lib/components/admin/confirm.svelte';
-import {
-	DEFAULT_LAST_DAYS,
-	DEFAULT_MESSAGE_FILTERS,
-	type MessageFilters,
-	filterMessages,
-	hasActiveMessageFilters
-} from '$lib/messaging/inbox';
+import { DEFAULT_MESSAGE_FILTERS, type MessageFilters, filterMessages } from '$lib/messaging/inbox';
 import CheckIcon from '~icons/hugeicons/tick-02';
 import type { ActionData, PageData } from './$types';
 
@@ -25,7 +19,6 @@ let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
 const unreadCount = $derived(data.messages.filter((m) => !m.read).length);
 const filteredMessages = $derived(filterMessages(data.messages, filters));
-const hasCustomFilters = $derived(hasActiveMessageFilters(filters));
 const selectedVisibleIds = $derived(
 	filteredMessages.filter((m) => selectedIdSet.has(m.id)).map((m) => m.id)
 );
@@ -114,6 +107,7 @@ async function copyContact(contact: string) {
 			<span class="stamp">
 				{data.messages.length} total · {unreadCount} unread
 			</span>
+			<span class="meta-pill">Auto-deleted after 1 year</span>
 			<span class="tg-pill" class:active={data.telegramConfigured}>
 				{data.telegramConfigured ? 'Telegram alerts active' : 'Telegram alerts not configured'}
 			</span>
@@ -164,19 +158,8 @@ async function copyContact(contact: string) {
 			</div>
 		{:else}
 			<div class="card empty-filter">
-				{#if hasCustomFilters}
-					<p class="empty">No messages match the current search or filters.</p>
-					<button type="button" class="btn-ghost tiny" onclick={resetFilters}>Clear filters</button>
-				{:else}
-					<p class="empty">No messages in the last {DEFAULT_LAST_DAYS} days.</p>
-					<button
-						type="button"
-						class="btn-ghost tiny"
-						onclick={() => (filters.lastDays = null)}
-					>
-						Show older messages
-					</button>
-				{/if}
+				<p class="empty">No messages match the current search or filters.</p>
+				<button type="button" class="btn-ghost tiny" onclick={resetFilters}>Clear filters</button>
 			</div>
 		{/if}
 	{:else}
@@ -205,6 +188,7 @@ async function copyContact(contact: string) {
 		gap: 0.6rem 0.9rem;
 	}
 
+	.meta-pill,
 	.tg-pill {
 		font-family: var(--font-mono);
 		font-size: 0.7rem;

@@ -5,6 +5,7 @@ import {
 	buildBulkDeletePrompt,
 	hasActiveMessageFilters
 } from '$lib/messaging/inbox';
+import { MESSAGE_RETENTION_DAYS } from '$lib/messaging/retention';
 import CancelIcon from '~icons/hugeicons/cancel-01';
 import TrashIcon from '~icons/hugeicons/delete-02';
 import InboxCheckIcon from '~icons/hugeicons/inbox-check';
@@ -105,7 +106,7 @@ const hasSelection = $derived(selectedCount > 0);
 					id="msg-filter-days"
 					type="number"
 					min="1"
-					max="3650"
+					max={MESSAGE_RETENTION_DAYS}
 					step="1"
 					inputmode="numeric"
 					list="msg-days-presets"
@@ -116,7 +117,8 @@ const hasSelection = $derived(selectedCount > 0);
 					<option value="7"></option>
 					<option value="30"></option>
 					<option value="90"></option>
-					<option value="366"></option>
+					<option value="180"></option>
+					<option value={MESSAGE_RETENTION_DAYS}></option>
 				</datalist>
 			</div>
 		</div>

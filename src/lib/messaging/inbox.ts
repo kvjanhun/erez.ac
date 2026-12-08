@@ -1,11 +1,9 @@
 import type { ContactMessage, ContactType, Locale } from '$lib/schemas/content';
+import { MS_PER_DAY } from './retention';
 
 export type MessageStatusFilter = 'all' | 'unread' | 'read';
 export type MessageTypeFilter = 'all' | ContactType;
 export type MessageLocaleFilter = 'all' | Locale;
-
-export const DEFAULT_LAST_DAYS = 366;
-const MS_PER_DAY = 86_400_000;
 
 export interface MessageFilters {
 	query: string;
@@ -20,7 +18,7 @@ export const DEFAULT_MESSAGE_FILTERS: MessageFilters = {
 	status: 'all',
 	contactType: 'all',
 	locale: 'all',
-	lastDays: DEFAULT_LAST_DAYS
+	lastDays: null
 };
 
 export function contactTypeLabel(type: ContactType): string {
@@ -30,12 +28,16 @@ export function contactTypeLabel(type: ContactType): string {
 }
 
 export function hasActiveMessageFilters(filters: MessageFilters): boolean {
+	const hasDaysFilter =
+		typeof filters.lastDays === 'number' &&
+		Number.isFinite(filters.lastDays) &&
+		filters.lastDays > 0;
 	return (
 		filters.query.trim().length > 0 ||
 		filters.status !== 'all' ||
 		filters.contactType !== 'all' ||
 		filters.locale !== 'all' ||
-		filters.lastDays !== DEFAULT_LAST_DAYS
+		hasDaysFilter
 	);
 }
 

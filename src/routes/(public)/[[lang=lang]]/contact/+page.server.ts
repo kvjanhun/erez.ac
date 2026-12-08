@@ -3,7 +3,11 @@ import { UI_COPY } from '$lib/i18n/ui';
 import { CONTACT_MIN_LENGTH, MESSAGE_MIN_LENGTH } from '$lib/messaging/contact';
 import { type Locale, contactFormSchema, contactMessageSchema } from '$lib/schemas/content';
 import { zodAdapter } from '$lib/schemas/forms';
-import { getCachedSiteContent, getContentStore } from '$lib/server/content/repository';
+import {
+	getCachedSiteContent,
+	getContentStore,
+	purgeExpiredMessagesIfDue
+} from '$lib/server/content/repository';
 import { resolveSiteUrl } from '$lib/server/env';
 import { verifyAltchaPayload } from '$lib/server/messaging/altcha';
 import { checkContactRateLimit, consumeContactRateLimit } from '$lib/server/messaging/rate-limit';
@@ -103,10 +107,10 @@ export const actions: Actions = {
 			return message(form, { error: copy.contact.saveFailed }, { status: 500 });
 		}
 
-		// Await bounded-timeout Telegram ping (never fire-and-forget on Cloud Run);
-		// message is already safely saved in Firestore even if Telegram fails.
+		// Await bounded-timeout Telegram ping and throttled retention cleanup (never fire-and-forget
+		// on Cloud Run); message is already safely saved in Firestore even if either fails.
 		const adminInboxUrl = `${resolveSiteUrl(url.origin)}/admin/messages`;
-		await notifyTelegram(entry, adminInboxUrl);
+		await Promise.all([notifyTelegram(entry, adminInboxUrl), purgeExpiredMessagesIfDue()]);
 
 		return message(form, { ok: true });
 	}

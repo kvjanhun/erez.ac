@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultContent } from './defaults';
 import {
 	type ContentStore,
+	MESSAGE_PURGE_INTERVAL_MS,
 	getCachedSiteContent,
 	getFreshSiteContent,
 	invalidateContentCache,
+	purgeExpiredMessagesIfDue,
 	setContentStoreForTests
 } from './repository';
 
@@ -19,7 +21,10 @@ function createDeferred<T>() {
 	return { promise, resolve, reject };
 }
 
-function createStubStore(getSiteContent: () => Promise<SiteContent>): ContentStore {
+function createStubStore(
+	getSiteContent: () => Promise<SiteContent>,
+	purgeExpiredMessages?: (now?: number) => Promise<number>
+): ContentStore {
 	const unimplemented = async () => {
 		throw new Error('Unexpected store method call in cache test');
 	};
@@ -37,7 +42,8 @@ function createStubStore(getSiteContent: () => Promise<SiteContent>): ContentSto
 		setMessageRead: unimplemented,
 		setMessagesRead: unimplemented,
 		deleteMessage: unimplemented,
-		deleteMessages: unimplemented
+		deleteMessages: unimplemented,
+		purgeExpiredMessages: purgeExpiredMessages ?? unimplemented
 	};
 }
 
@@ -130,5 +136,44 @@ describe('content repository cache invalidation', () => {
 		await expect(getCachedSiteContent()).rejects.toThrow('Transient Firestore error');
 		expect((await getCachedSiteContent()).profile.name).toBe('Recovered');
 		expect(getSiteContent).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('throttled message expiration sweep', () => {
+	it('coalesces concurrent sweeps, throttles within the interval, and retries after errors', async () => {
+		const firstPurge = createDeferred<number>();
+		const purgeExpiredMessages = vi
+			.fn<(now?: number) => Promise<number>>()
+			.mockReturnValueOnce(firstPurge.promise)
+			.mockRejectedValueOnce(new Error('Transient purge failure'))
+			.mockResolvedValueOnce(3);
+
+		setContentStoreForTests(
+			createStubStore(async () => createDefaultContent(), purgeExpiredMessages)
+		);
+
+		const t0 = Date.parse('2026-12-08T12:00:00.000Z');
+		const p1 = purgeExpiredMessagesIfDue(t0);
+		const p2 = purgeExpiredMessagesIfDue(t0 + 1000);
+		expect(purgeExpiredMessages).toHaveBeenCalledTimes(1);
+
+		firstPurge.resolve(2);
+		expect(await p1).toBe(2);
+		expect(await p2).toBe(2);
+
+		// Within the 6-hour interval: skipped with zero store hits
+		expect(await purgeExpiredMessagesIfDue(t0 + MESSAGE_PURGE_INTERVAL_MS - 1)).toBe(0);
+		expect(purgeExpiredMessages).toHaveBeenCalledTimes(1);
+
+		// Once the interval elapses, a transient failure logs cleanly and does not advance the throttle
+		const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const t1 = t0 + MESSAGE_PURGE_INTERVAL_MS;
+		expect(await purgeExpiredMessagesIfDue(t1)).toBe(0);
+		expect(errSpy).toHaveBeenCalledTimes(1);
+		errSpy.mockRestore();
+
+		// Immediate retry after failure succeeds
+		expect(await purgeExpiredMessagesIfDue(t1 + 1000)).toBe(3);
+		expect(purgeExpiredMessages).toHaveBeenCalledTimes(3);
 	});
 });
