@@ -74,6 +74,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	if (pathname.startsWith('/admin')) {
 		response.headers.set('cache-control', 'no-store');
+	} else if (event.isDataRequest) {
+		response.headers.set('cache-control', 'private, no-store');
 	}
 
 	return response;

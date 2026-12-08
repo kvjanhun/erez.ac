@@ -485,3 +485,46 @@ test('privacy notice and open-source licenses pages work bilingually and link fr
 	await expect(oflDetails).toHaveAttribute('open', '');
 	await expect(oflDetails.locator('pre')).toContainText('SIL OPEN FONT LICENSE Version 1.1');
 });
+
+test('left-pane section navigation never caches stale __data.json and anchors stage view transitions', async ({
+	page
+}) => {
+	const dataCacheHeaders: Array<{ url: string; cacheControl: string | null }> = [];
+	page.on('response', (response) => {
+		if (response.url().includes('__data.json')) {
+			dataCacheHeaders.push({
+				url: response.url(),
+				cacheControl: response.headers()['cache-control'] ?? null
+			});
+		}
+	});
+
+	const docResponse = await page.goto('/');
+	expect(docResponse?.headers()['cache-control']).toBe('public, max-age=0, must-revalidate');
+
+	const transitionTargets = await page.evaluate(() => {
+		const rightStage = document.querySelector<HTMLElement>('.right-stage');
+		const stageInner = document.querySelector<HTMLElement>('.stage-inner');
+		return {
+			rightStageName: rightStage ? getComputedStyle(rightStage).viewTransitionName : null,
+			stageInnerName: stageInner ? getComputedStyle(stageInner).viewTransitionName : null
+		};
+	});
+	expect(transitionTargets).toEqual({
+		rightStageName: 'stage-pane',
+		stageInnerName: 'none'
+	});
+
+	const leftNav = page.locator('.left-anchor');
+	await leftNav.getByRole('link', { name: /Projects & Images/i }).click();
+	await expect(page).toHaveURL(/\/projects$/);
+	await leftNav.getByRole('link', { name: /Message/i }).click();
+	await expect(page).toHaveURL(/\/contact$/);
+	await leftNav.getByRole('link', { name: /Overview/i }).click();
+	await expect(page).toHaveURL(/\/$/);
+
+	expect(dataCacheHeaders.length).toBeGreaterThanOrEqual(3);
+	for (const entry of dataCacheHeaders) {
+		expect(entry.cacheControl, `expected no-store for ${entry.url}`).toBe('private, no-store');
+	}
+});

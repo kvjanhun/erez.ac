@@ -124,4 +124,28 @@ describe('hooks.server handle canonical host guard', () => {
 		expect(canonicalResp.status).toBe(200);
 		expect(canonicalResp.headers.get('x-robots-tag')).toBeNull();
 	});
+
+	it('forces private, no-store cache-control on SvelteKit __data.json requests', async () => {
+		const url = new URL('https://erez.ac/projects/__data.json');
+		const resp = await handle({
+			event: {
+				request: new Request(url, { method: 'GET', headers: { host: 'erez.ac' } }),
+				url,
+				cookies: makeCookies(),
+				locals: { admin: null },
+				isDataRequest: true
+			} as unknown as Parameters<typeof handle>[0]['event'],
+			resolve: async () =>
+				new Response(JSON.stringify({ type: 'data', nodes: [] }), {
+					status: 200,
+					headers: {
+						'content-type': 'application/json',
+						'cache-control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
+					}
+				})
+		});
+
+		expect(resp.status).toBe(200);
+		expect(resp.headers.get('cache-control')).toBe('private, no-store');
+	});
 });

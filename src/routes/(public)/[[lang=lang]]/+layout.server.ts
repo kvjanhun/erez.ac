@@ -5,7 +5,7 @@ import { resolveSiteUrl } from '$lib/server/env';
 import { error } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ params, setHeaders, url }) => {
+export const load: LayoutServerLoad = async ({ isDataRequest, params, setHeaders, url }) => {
 	const locale: Locale = params.lang === 'fi' ? 'fi' : 'en';
 	const content = await getCachedSiteContent();
 	const { sections } = content.profile;
@@ -16,9 +16,11 @@ export const load: LayoutServerLoad = async ({ params, setHeaders, url }) => {
 
 	const siteUrl = resolveSiteUrl(url.origin);
 
-	setHeaders({
-		'cache-control': 'public, max-age=0, s-maxage=300, stale-while-revalidate=3600'
-	});
+	if (!isDataRequest) {
+		setHeaders({
+			'cache-control': 'public, max-age=0, must-revalidate'
+		});
+	}
 
 	return {
 		locale,

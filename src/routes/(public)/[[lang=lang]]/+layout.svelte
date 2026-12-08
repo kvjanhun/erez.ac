@@ -41,8 +41,11 @@ $effect(() => {
 
 onNavigate((navigation) => {
 	if (
+		!navigation.to ||
 		!document.startViewTransition ||
-		window.matchMedia('(prefers-reduced-motion: reduce)').matches
+		window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+		(navigation.from?.url.pathname === navigation.to.url.pathname &&
+			navigation.from?.url.search === navigation.to.url.search)
 	) {
 		return;
 	}
@@ -116,11 +119,11 @@ onNavigate((navigation) => {
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
+		view-transition-name: stage-pane;
 	}
 
 	.stage-inner {
 		max-inline-size: 50rem;
 		inline-size: 100%;
-		view-transition-name: stage-pane;
 	}
 </style>

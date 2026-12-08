@@ -1081,3 +1081,46 @@ test('project image alt text and captions can be updated after upload and reflec
 	await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByRole('status')).toContainText(/Removed project image/i);
 });
+
+test('left-pane navigation shows fresh CMS edits immediately without stale cached text', async ({
+	browser
+}) => {
+	const context = await browser.newContext();
+	const publicPage = await context.newPage();
+	const adminPage = await context.newPage();
+
+	// Warm client-side __data.json requests across sections in the same browser context
+	await publicPage.goto('/');
+	const leftNav = publicPage.locator('.left-anchor');
+	await leftNav.getByRole('link', { name: /Projects & Images/i }).click();
+	await expect(publicPage).toHaveURL(/\/projects$/);
+	await leftNav.getByRole('link', { name: /Overview/i }).click();
+	await expect(publicPage).toHaveURL(/\/$/);
+	await leftNav.getByRole('link', { name: /Projects & Images/i }).click();
+	await expect(publicPage).toHaveURL(/\/projects$/);
+
+	// Sign in and edit the lead statement in /admin
+	await adminPage.goto('/admin/login');
+	await adminPage.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(adminPage).toHaveURL(/\/admin$/);
+	const statementField = adminPage.locator('#statementEn');
+	const originalStatement = await statementField.inputValue();
+	const updatedStatement = 'Fresh live statement verified without stale cache.';
+
+	try {
+		await statementField.fill(updatedStatement);
+		await adminPage.getByRole('button', { name: /Publish Profile Changes/i }).click();
+		await expect(adminPage.getByRole('status')).toContainText(/Saved to store/i);
+
+		// Navigate back to Overview via the left pane link without reloading
+		await leftNav.getByRole('link', { name: /Overview/i }).click();
+		await expect(publicPage).toHaveURL(/\/$/);
+		await expect(publicPage.locator('.intro-statement')).toHaveText(updatedStatement);
+	} finally {
+		await adminPage.goto('/admin');
+		await adminPage.locator('#statementEn').fill(originalStatement);
+		await adminPage.getByRole('button', { name: /Publish Profile Changes/i }).click();
+		await expect(adminPage.getByRole('status')).toContainText(/Saved to store/i);
+		await context.close();
+	}
+});
