@@ -156,10 +156,12 @@ const hasSelection = $derived(selectedCount > 0);
 				action="?/bulkMarkRead"
 				use:kitEnhance={() => {
 					markingRead = true;
-					return async ({ update }) => {
+					return async ({ result, update }) => {
 						markingRead = false;
 						await update();
-						onClearSelection();
+						if (result.type === 'success') {
+							onClearSelection();
+						}
 					};
 				}}
 			>
@@ -189,10 +191,12 @@ const hasSelection = $derived(selectedCount > 0);
 						}),
 					() => {
 						deleting = true;
-						return async ({ update }) => {
+						return async ({ result, update }) => {
 							deleting = false;
 							await update();
-							onClearSelection();
+							if (result.type === 'success') {
+								onClearSelection();
+							}
 						};
 					}
 				)}

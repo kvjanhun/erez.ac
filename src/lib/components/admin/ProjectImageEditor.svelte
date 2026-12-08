@@ -14,8 +14,18 @@ interface Props {
 
 const { project, confirmAction, onFeedback }: Props = $props();
 
-let savingImageId = $state<string | null>(null);
+let savingImageIds = $state<Set<string>>(new Set());
 let uploading = $state(false);
+
+function setImageSaving(imageId: string, saving: boolean) {
+	const next = new Set(savingImageIds);
+	if (saving) {
+		next.add(imageId);
+	} else {
+		next.delete(imageId);
+	}
+	savingImageIds = next;
+}
 
 function extractActionMessage(data: unknown): App.Superforms.Message | null {
 	if (!data || typeof data !== 'object') return null;
@@ -58,9 +68,9 @@ function extractActionMessage(data: unknown): App.Superforms.Message | null {
 						class="img-fields"
 						use:kitEnhance={() => {
 							onFeedback(null);
-							savingImageId = img.id;
+							setImageSaving(img.id, true);
 							return async ({ result, update }) => {
-								savingImageId = null;
+								setImageSaving(img.id, false);
 								await update({ reset: false });
 								if (result.type === 'success' || result.type === 'failure') {
 									const fb = extractActionMessage(result.data);
@@ -123,7 +133,7 @@ function extractActionMessage(data: unknown): App.Superforms.Message | null {
 						</div>
 
 						<div class="btn-row">
-							<button type="submit" class="btn-solid tiny" disabled={savingImageId === img.id}>
+							<button type="submit" class="btn-solid tiny" disabled={savingImageIds.has(img.id)}>
 								<span>Save Image</span>
 								<span class="visually-hidden">({img.alt.en})</span>
 							</button>

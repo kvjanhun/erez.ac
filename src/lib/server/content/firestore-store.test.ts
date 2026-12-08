@@ -29,7 +29,7 @@ function cloneDocData(data: Record<string, unknown>): Record<string, unknown> {
 
 /**
  * Minimal in-memory Firestore fake implementing the exact subset of APIs
- * used by FirestoreContentStore (collection, doc, get, set, update, delete, orderBy, where, batch).
+ * used by FirestoreContentStore (collection, doc, get, getAll, set, update, delete, orderBy, where, batch).
  */
 function createFakeFirestore(initial?: Record<string, Record<string, Record<string, unknown>>>) {
 	const store: StoredCollections = new Map();
@@ -43,7 +43,7 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 		}
 	}
 
-	const stats = { updates: 0, deletes: 0 };
+	const stats = { singleGets: 0, batchGets: 0, updates: 0, deletes: 0 };
 
 	const getCol = (name: string) => {
 		let col = store.get(name);
@@ -58,6 +58,7 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 		__col: colName,
 		__id: docId,
 		async get() {
+			stats.singleGets += 1;
 			const val = getCol(colName).get(docId);
 			return {
 				id: docId,
@@ -134,6 +135,17 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 					};
 				}
 			};
+		},
+		async getAll(...refs: Array<{ __col: string; __id: string }>) {
+			stats.batchGets += 1;
+			return refs.map((ref) => {
+				const val = getCol(ref.__col).get(ref.__id);
+				return {
+					id: ref.__id,
+					exists: val !== undefined,
+					data: () => (val ? cloneDocData(val) : undefined)
+				};
+			});
 		},
 		batch() {
 			const ops: Array<() => void> = [];
@@ -309,8 +321,8 @@ describe('FirestoreContentStore contract', () => {
 		errSpy.mockRestore();
 	});
 
-	it('supports batched setMessagesRead and deleteMessages in FirestoreContentStore', async () => {
-		const { db, store } = createFakeFirestore({
+	it('supports batched setMessagesRead and deleteMessages via db.getAll in FirestoreContentStore', async () => {
+		const { db, store, stats } = createFakeFirestore({
 			messages: {
 				'corrupt-doc': { invalid: true }
 			}
@@ -356,11 +368,15 @@ describe('FirestoreContentStore contract', () => {
 				NOW
 			)
 		).toBe(2);
+		expect(stats.batchGets).toBe(1);
+		expect(stats.singleGets).toBe(0);
 		expect(store.get('messages')?.get('b1')?.read).toBe(true);
 		expect(store.get('messages')?.get('b3')?.read).toBe(true);
 		expect(store.get('messages')?.get('b1')?.expireAt).toBeInstanceOf(Timestamp);
 
 		expect(await contentStore.deleteMessages(['b1', 'b2', 'missing'])).toBe(2);
+		expect(stats.batchGets).toBe(2);
+		expect(stats.singleGets).toBe(0);
 		expect(store.get('messages')?.has('b1')).toBe(false);
 		expect(store.get('messages')?.has('b2')).toBe(false);
 		expect(store.get('messages')?.has('b3')).toBe(true);

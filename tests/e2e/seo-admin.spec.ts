@@ -568,6 +568,24 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	await expect(page.getByRole('button', { name: 'Mark selected as read' })).toBeEnabled();
 	await expect(page.getByRole('button', { name: 'Delete selected' })).toBeEnabled();
 
+	// Failed bulk mark-read preserves the user's checkbox selection
+	await page.route('**/admin/messages?/bulkMarkRead*', async (route) => {
+		await route.fulfill({
+			status: 400,
+			contentType: 'application/json',
+			body: JSON.stringify({
+				type: 'failure',
+				status: 400,
+				data: JSON.stringify([{ error: 1 }, 'Temporary bulk update error.'])
+			})
+		});
+	});
+	await page.getByRole('button', { name: 'Mark selected as read' }).click();
+	await expect(page.getByRole('alert')).toContainText(/Temporary bulk update error/i);
+	await expect(senderRow.locator('input[type="checkbox"]')).toBeChecked();
+	await expect(page.getByText('1 selected')).toBeVisible();
+	await page.unroute('**/admin/messages?/bulkMarkRead*');
+
 	// Mark selected as read updates only the selected message and clears selection
 	await page.getByRole('button', { name: 'Mark selected as read' }).click();
 	await expect(page.getByRole('status')).toContainText(/Marked 1 message as read/i);

@@ -127,12 +127,24 @@ export class FirestoreMessageStore {
 		return true;
 	}
 
+	private async getSnapshotsInBatches(ids: readonly string[]) {
+		const col = this.db.collection('messages');
+		const snaps = [];
+		for (let i = 0; i < ids.length; i += FIRESTORE_BATCH_LIMIT) {
+			const refs = ids.slice(i, i + FIRESTORE_BATCH_LIMIT).map((id) => col.doc(id));
+			if (refs.length > 0) {
+				snaps.push(...(await this.db.getAll(...refs)));
+			}
+		}
+		return snaps;
+	}
+
 	async setMessagesRead(ids: string[], read: boolean, now = Date.now()): Promise<number> {
 		const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
 		if (uniqueIds.length === 0) return 0;
 
 		const col = this.db.collection('messages');
-		const snaps = await Promise.all(uniqueIds.map((id) => col.doc(id).get()));
+		const snaps = await this.getSnapshotsInBatches(uniqueIds);
 		const updates: Array<{ id: string; data: FirestoreMessageDocument }> = [];
 		const expiredIds: string[] = [];
 
@@ -171,8 +183,7 @@ export class FirestoreMessageStore {
 		const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
 		if (uniqueIds.length === 0) return 0;
 
-		const col = this.db.collection('messages');
-		const snaps = await Promise.all(uniqueIds.map((id) => col.doc(id).get()));
+		const snaps = await this.getSnapshotsInBatches(uniqueIds);
 		const existingIds = snaps.filter((snap) => snap.exists).map((snap) => snap.id);
 
 		if (existingIds.length > 0) {
