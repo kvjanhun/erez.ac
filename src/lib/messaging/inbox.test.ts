@@ -5,6 +5,7 @@ import {
 	buildBulkDeletePrompt,
 	contactTypeLabel,
 	filterMessages,
+	formatMessageTimestamp,
 	hasActiveMessageFilters
 } from './inbox';
 
@@ -179,9 +180,10 @@ describe('messages inbox filtering and bulk helpers', () => {
 		});
 	});
 
-	it('formats contact type labels cleanly', () => {
+	it('formats contact type labels and deterministic Europe/Helsinki timestamps cleanly', () => {
 		expect(contactTypeLabel('email')).toBe('Email');
 		expect(contactTypeLabel('handle')).toBe('@Handle');
 		expect(contactTypeLabel('other')).toBe('Contact');
+		expect(formatMessageTimestamp('2026-12-08T10:00:00.000Z')).toContain('12:00');
 	});
 });

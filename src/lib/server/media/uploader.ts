@@ -114,6 +114,12 @@ export function resolveGcsObjectPath(
 export function resolveLocalUploadPath(url: string, uploadsRoot: string): string | null {
 	if (!url.startsWith('/uploads/')) return null;
 	const relativePath = url.slice('/uploads/'.length);
+	if (
+		(!relativePath.startsWith('projects/') && !relativePath.startsWith('gallery/')) ||
+		relativePath.includes('..')
+	) {
+		return null;
+	}
 	const root = resolve(uploadsRoot);
 	const targetPath = resolve(root, relativePath);
 	if (!targetPath.startsWith(`${root}${sep}`)) return null;

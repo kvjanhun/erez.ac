@@ -88,6 +88,7 @@ $effect(() => {
 
 <style>
 	dialog.lightbox {
+		margin: auto;
 		inline-size: min(56rem, calc(100vw - 2rem));
 		max-block-size: calc(100dvh - 3rem);
 		background: var(--surface);

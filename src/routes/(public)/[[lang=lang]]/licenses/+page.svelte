@@ -1,42 +1,41 @@
 <script lang="ts">
-import { localePath, pickLocale } from '$lib/i18n/ui';
+import { browser } from '$app/environment';
+import { UI_COPY, localePath, pickLocale } from '$lib/i18n/ui';
 import { LICENSE_DOCUMENTS, type LicenseId, OPEN_SOURCE_GROUPS } from '$lib/notices/licenses';
 import ChevronDownIcon from '~icons/hugeicons/arrow-down-01';
 import ArrowUpRightIcon from '~icons/hugeicons/arrow-up-right-01';
 import type { PageData } from './$types';
 
 const { data }: { data: PageData } = $props();
-
-const COPY = {
-	en: {
-		heading: 'Open-Source Licenses',
-		lead: 'This site is built with self-hosted open-source typography, icons, and software libraries. Copyright notices and complete license texts for distributed client assets and direct runtime dependencies are listed below.',
-		textsHeading: 'Full license texts',
-		textsHint: 'Expand any license below to read the verbatim terms.',
-		spdxLabel: 'SPDX reference',
-		privacyPrompt: 'Looking for how personal data is handled?',
-		privacyLink: 'Read Privacy Notice'
-	},
-	fi: {
-		heading: 'Avoimen lähdekoodin lisenssit',
-		lead: 'Tämä sivusto rakentuu itse isännöidyille avoimen lähdekoodin fonteille, ikoneille ja kirjastoille. Alla on lueteltu selaimeen toimitettujen resurssien ja suorien ajonaikaisten riippuvuuksien tekijänoikeustiedot sekä täydet lisenssitekstit.',
-		textsHeading: 'Täydet lisenssitekstit',
-		textsHint: 'Avaa alta haluamasi lisenssi lukeaksesi sen alkuperäiset ehdot (englanniksi).',
-		spdxLabel: 'SPDX-viite',
-		privacyPrompt: 'Etsitkö tietoja henkilötietojen käsittelystä?',
-		privacyLink: 'Lue tietosuojaseloste'
-	}
-} as const;
-
-const copy = $derived(COPY[data.locale]);
+const copy = $derived(UI_COPY[data.locale].licenses);
 let detailsRefs = $state<Partial<Record<LicenseId, HTMLDetailsElement>>>({});
 
 function jumpToLicense(id: LicenseId) {
+	if (!Object.hasOwn(detailsRefs, id)) return;
 	const el = detailsRefs[id];
 	if (el) {
 		el.open = true;
 	}
 }
+
+function openFromHash() {
+	if (!browser) return;
+	const hash = window.location.hash;
+	if (!hash.startsWith('#license-')) return;
+	let id: string;
+	try {
+		id = decodeURIComponent(hash.slice('#license-'.length));
+	} catch {
+		return;
+	}
+	jumpToLicense(id as LicenseId);
+}
+
+$effect(() => {
+	openFromHash();
+	window.addEventListener('hashchange', openFromHash);
+	return () => window.removeEventListener('hashchange', openFromHash);
+});
 </script>
 
 <section class="stage-stack" aria-labelledby="licenses-heading">

@@ -1,6 +1,6 @@
 import { createDefaultContent } from '$lib/server/content/defaults';
 import { describe, expect, it } from 'vitest';
-import { buildPageSeo, resolvePublicRoute } from './meta';
+import { buildPageSeo, maxIsoDate, resolvePublicRoute } from './meta';
 
 describe('page SEO metadata builder', () => {
 	it('resolves EN and FI pathnames to canonical public route keys', () => {
@@ -72,5 +72,12 @@ describe('page SEO metadata builder', () => {
 		expect(fiMeta[4]?.links.canonical).toBe('https://erez.ac/fi/privacy');
 		expect(fiMeta[4]?.links.en).toBe('https://erez.ac/privacy');
 		expect(fiMeta[5]?.links.canonical).toBe('https://erez.ac/fi/licenses');
+	});
+
+	it('compares ISO timestamps chronologically across mixed timezone offsets', () => {
+		// 13:00+02:00 is 11:00Z, which is earlier than 12:00Z even though "13:00" > "12:00" lexicographically
+		expect(maxIsoDate(['2026-12-08T13:00:00+02:00', '2026-12-08T12:00:00.000Z'])).toBe(
+			'2026-12-08T12:00:00.000Z'
+		);
 	});
 });

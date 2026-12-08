@@ -50,13 +50,15 @@ function handleClose() {
 		<p class="confirm-msg">{message}</p>
 		<form method="dialog" class="confirm-actions">
 			<button type="submit" value="confirm" class="btn-solid danger-btn">{confirmLabel}</button>
-			<button type="submit" value="cancel" class="btn-ghost" bind:this={cancelBtn}>{cancelLabel}</button>
+			<!-- svelte-ignore a11y_autofocus -->
+			<button type="submit" value="cancel" class="btn-ghost" autofocus bind:this={cancelBtn}>{cancelLabel}</button>
 		</form>
 	</div>
 </dialog>
 
 <style>
 	dialog.confirm-dialog {
+		margin: auto;
 		inline-size: min(26rem, calc(100vw - 2rem));
 		background: var(--surface);
 		color: var(--ink);

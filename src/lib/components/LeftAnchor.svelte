@@ -1,7 +1,7 @@
 <script lang="ts">
 import { browser } from '$app/environment';
 import LightSwitch from '$lib/components/LightSwitch.svelte';
-import { UI_COPY, localePath, pickLocale, switchLocalePath } from '$lib/i18n/ui';
+import { UI_COPY, localePath, pickLocale, stripLocalePrefix, switchLocalePath } from '$lib/i18n/ui';
 import type { Locale, Profile } from '$lib/schemas/content';
 import CopyIcon from '~icons/hugeicons/copy-01';
 import GithubIcon from '~icons/hugeicons/github';
@@ -27,10 +27,17 @@ const publicEmail = $derived(pickLocale(profile.email, locale));
 const targetLocale: Locale = $derived(locale === 'en' ? 'fi' : 'en');
 const langHref = $derived(switchLocalePath(pathname, targetLocale));
 
-const strippedPath = $derived(
-	pathname === '/fi' ? '/' : pathname.replace(/^\/fi(?=\/)/, '') || '/'
-);
+const strippedPath = $derived(stripLocalePrefix(pathname));
 const isOverview = $derived(strippedPath === '/');
+
+function hasProfilePath(url: string): boolean {
+	try {
+		return new URL(url).pathname.replace(/\/+$/, '').length > 0;
+	} catch {
+		return false;
+	}
+}
+const hasLinkedinProfile = $derived(hasProfilePath(profile.linkedinUrl));
 
 const chapters = $derived(
 	[
@@ -47,7 +54,7 @@ const chapters = $derived(
 			key: 'projects',
 			visible: profile.sections.projects,
 			href: localePath('/projects', locale),
-			active: strippedPath.startsWith('/projects'),
+			active: strippedPath === '/projects' || strippedPath.startsWith('/projects/'),
 			title: copy.tabs.projects.title,
 			hint: copy.tabs.projects.hint,
 			icon: ImageIcon
@@ -56,7 +63,7 @@ const chapters = $derived(
 			key: 'stack',
 			visible: profile.sections.stack,
 			href: localePath('/stack', locale),
-			active: strippedPath.startsWith('/stack'),
+			active: strippedPath === '/stack' || strippedPath.startsWith('/stack/'),
 			title: copy.tabs.stack.title,
 			hint: copy.tabs.stack.hint,
 			icon: LayersIcon
@@ -65,7 +72,7 @@ const chapters = $derived(
 			key: 'contact',
 			visible: profile.sections.contact,
 			href: localePath('/contact', locale),
-			active: strippedPath.startsWith('/contact'),
+			active: strippedPath === '/contact' || strippedPath.startsWith('/contact/'),
 			title: copy.tabs.contact.title,
 			hint: copy.tabs.contact.hint,
 			icon: SendIcon
@@ -250,10 +257,12 @@ async function copyEmail() {
 				<GithubIcon width={15} height={15} aria-hidden="true" />
 				GitHub
 			</a>
-			<a class="social-pill" href={profile.linkedinUrl} target="_blank" rel="me noopener">
-				<LinkedinIcon width={15} height={15} aria-hidden="true" />
-				LinkedIn
-			</a>
+			{#if hasLinkedinProfile}
+				<a class="social-pill" href={profile.linkedinUrl} target="_blank" rel="me noopener">
+					<LinkedinIcon width={15} height={15} aria-hidden="true" />
+					LinkedIn
+				</a>
+			{/if}
 		</div>
 
 		<button
@@ -274,7 +283,7 @@ async function copyEmail() {
 	class="copy-toast"
 	class:is-open={Boolean(toastMessage)}
 	class:is-error={toastError}
-	role={toastMessage ? 'status' : undefined}
+	role="status"
 	aria-live="polite"
 >
 	{#if toastMessage}

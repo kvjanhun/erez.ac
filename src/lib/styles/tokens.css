@@ -32,7 +32,6 @@
 		--surface: light-dark(#ffffff, #13161a);
 		--surface-recessed: light-dark(#f4f0e8, #0d0f12);
 		--surface-hover: light-dark(rgba(21, 24, 29, 0.06), rgba(240, 241, 243, 0.07));
-		--tint: var(--surface-recessed);
 		--ink: light-dark(#15181d, #f0f1f3);
 		--ink-muted: light-dark(#555a63, #9aa0aa);
 		--border: light-dark(rgba(21, 24, 29, 0.12), rgba(240, 241, 243, 0.13));
@@ -62,7 +61,6 @@
 			--surface: Canvas;
 			--surface-recessed: Canvas;
 			--surface-hover: Canvas;
-			--tint: Canvas;
 			--ink: CanvasText;
 			--ink-muted: CanvasText;
 			--slab: Canvas;

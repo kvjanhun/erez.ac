@@ -1,5 +1,21 @@
-import { UI_COPY, localePath, pickLocale } from '$lib/i18n/ui';
+import { UI_COPY, localePath, pickLocale, stripLocalePrefix } from '$lib/i18n/ui';
 import type { Locale, Profile, Project } from '$lib/schemas/content';
+
+export { stripLocalePrefix };
+
+/** Returns the chronologically latest valid ISO timestamp, handling non-Z offsets accurately. */
+export function maxIsoDate(dates: string[]): string {
+	let bestMs = Number.NEGATIVE_INFINITY;
+	let bestIso: string | null = null;
+	for (const d of dates) {
+		const ms = Date.parse(d);
+		if (!Number.isNaN(ms) && ms > bestMs) {
+			bestMs = ms;
+			bestIso = d;
+		}
+	}
+	return bestIso ?? new Date().toISOString();
+}
 
 export type PublicRoute = '/' | '/projects' | '/stack' | '/contact' | '/privacy' | '/licenses';
 
@@ -21,12 +37,8 @@ export interface PageSeo {
 	ogImageAlt: string;
 }
 
-export function stripLocalePrefix(pathname: string): string {
-	return pathname === '/fi' ? '/' : pathname.replace(/^\/fi(?=\/)/, '') || '/';
-}
-
 export function resolvePublicRoute(pathname: string): PublicRoute {
-	const stripped = stripLocalePrefix(pathname).replace(/\/+$/, '') || '/';
+	const stripped = stripLocalePrefix(pathname);
 	if (stripped === '/projects' || stripped.startsWith('/projects/')) return '/projects';
 	if (stripped === '/stack' || stripped.startsWith('/stack/')) return '/stack';
 	if (stripped === '/contact' || stripped.startsWith('/contact/')) return '/contact';

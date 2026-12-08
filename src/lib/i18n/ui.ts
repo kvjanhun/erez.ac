@@ -4,6 +4,12 @@ export function pickLocale(text: LocalizedText, locale: Locale): string {
 	return text[locale];
 }
 
+export function stripLocalePrefix(pathname: string): string {
+	const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+	if (trimmed === '/fi') return '/';
+	return trimmed.replace(/^\/fi(?=\/)/, '') || '/';
+}
+
 export function localePath(path: string, locale: Locale): string {
 	const normalized = path.startsWith('/') ? path : `/${path}`;
 	if (locale === 'fi') {
@@ -13,8 +19,7 @@ export function localePath(path: string, locale: Locale): string {
 }
 
 export function switchLocalePath(pathname: string, targetLocale: Locale): string {
-	const stripped = pathname === '/fi' ? '/' : pathname.replace(/^\/fi(?=\/)/, '') || '/';
-	return localePath(stripped, targetLocale);
+	return localePath(stripLocalePrefix(pathname), targetLocale);
 }
 
 export const UI_COPY = {
@@ -66,8 +71,26 @@ export const UI_COPY = {
 				'Too many messages sent recently (limit: 2 per 3 minutes). Please try again shortly.',
 			saveFailed: 'Could not save your message right now. Please try emailing directly.',
 			sendFailed: 'Could not send your message right now. Please try again or email directly.',
+			noscriptHint:
+				'JavaScript is required for spam verification on this form. With JavaScript disabled, you can reach me directly by email using the address in the sidebar.',
 			privacySummary: 'Messages are private—readable only by me to reply to you, and never shared.',
-			privacyLink: 'Privacy notice'
+			privacyLink: 'Privacy notice',
+			validation: {
+				nameMax: 'Name must be 80 characters or fewer',
+				contactMin: 'Please provide an email, @handle, or other way to reach you',
+				contactMax: 'Contact info must be 120 characters or fewer',
+				messageMin: 'Message must be at least 5 characters',
+				messageMax: 'Message must be 500 characters or fewer'
+			}
+		},
+		licenses: {
+			heading: 'Open-Source Licenses',
+			lead: 'This site is built with self-hosted open-source typography, icons, and software libraries. Copyright notices and complete license texts for distributed client assets and direct runtime dependencies are listed below.',
+			textsHeading: 'Full license texts',
+			textsHint: 'Expand any license below to read the verbatim terms.',
+			spdxLabel: 'SPDX reference',
+			privacyPrompt: 'Looking for how personal data is handled?',
+			privacyLink: 'Read Privacy Notice'
 		},
 		seo: {
 			projectsPrefix: 'Projects & Visuals',
@@ -144,9 +167,27 @@ export const UI_COPY = {
 			saveFailed: 'Viestin tallennus epäonnistui juuri nyt. Voit lähettää sähköpostia suoraan.',
 			sendFailed:
 				'Viestin lähetys epäonnistui juuri nyt. Yritä uudelleen tai lähetä sähköpostia suoraan.',
+			noscriptHint:
+				'Lomakkeen roskapostivarmistus vaatii JavaScriptin. Ilman JavaScriptiä voit lähettää sähköpostia suoraan sivupalkin osoitteeseen.',
 			privacySummary:
 				'Viestit ovat yksityisiä — vain minä luen ne vastatakseni sinulle, eikä tietoja jaeta muille.',
-			privacyLink: 'Tietosuojaseloste'
+			privacyLink: 'Tietosuojaseloste',
+			validation: {
+				nameMax: 'Nimi saa olla enintään 80 merkkiä pitkä',
+				contactMin: 'Anna sähköpostiosoite, @nimimerkki tai muu yhteystapa',
+				contactMax: 'Yhteystieto saa olla enintään 120 merkkiä pitkä',
+				messageMin: 'Viestin on oltava vähintään 5 merkkiä pitkä',
+				messageMax: 'Viesti saa olla enintään 500 merkkiä pitkä'
+			}
+		},
+		licenses: {
+			heading: 'Avoimen lähdekoodin lisenssit',
+			lead: 'Tämä sivusto rakentuu itse isännöidyille avoimen lähdekoodin fonteille, ikoneille ja kirjastoille. Alla on lueteltu selaimeen toimitettujen resurssien ja suorien ajonaikaisten riippuvuuksien tekijänoikeustiedot sekä täydet lisenssitekstit.',
+			textsHeading: 'Täydet lisenssitekstit',
+			textsHint: 'Avaa alta haluamasi lisenssi lukeaksesi sen alkuperäiset ehdot (englanniksi).',
+			spdxLabel: 'SPDX-viite',
+			privacyPrompt: 'Etsitkö tietoja henkilötietojen käsittelystä?',
+			privacyLink: 'Lue tietosuojaseloste'
 		},
 		seo: {
 			projectsPrefix: 'Projektit & kuvat',

@@ -304,6 +304,16 @@ let activeImage = $state<LightboxImage | null>(null);
 		background: var(--surface-recessed);
 	}
 
+	.gallery-tile::after {
+		content: '';
+		position: absolute;
+		inset-inline: 0;
+		inset-block-end: 0;
+		block-size: 46%;
+		background: linear-gradient(to top, rgba(10, 12, 16, 0.78), rgba(10, 12, 16, 0));
+		pointer-events: none;
+	}
+
 	.gallery-img {
 		inline-size: 100%;
 		block-size: 100%;
@@ -312,6 +322,7 @@ let activeImage = $state<LightboxImage | null>(null);
 
 	.gallery-cap {
 		position: absolute;
+		z-index: 1;
 		inset-inline: 0.6rem;
 		inset-block-end: 0.5rem;
 		font-family: var(--font-mono);

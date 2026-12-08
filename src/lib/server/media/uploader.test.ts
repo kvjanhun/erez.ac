@@ -65,10 +65,14 @@ describe('media deletion path resolution', () => {
 		).toBeNull();
 	});
 
-	it('resolves valid local upload paths and blocks directory traversal', () => {
+	it('resolves valid local upload paths and blocks directory traversal or non-media files', () => {
 		expect(resolveLocalUploadPath('/uploads/projects/a.webp', '/app/static/uploads')).toBe(
 			'/app/static/uploads/projects/a.webp'
 		);
+		expect(resolveLocalUploadPath('/uploads/gallery/b.png', '/app/static/uploads')).toBe(
+			'/app/static/uploads/gallery/b.png'
+		);
+		expect(resolveLocalUploadPath('/uploads/.gitkeep', '/app/static/uploads')).toBeNull();
 		expect(resolveLocalUploadPath('/uploads/../../etc/passwd', '/app/static/uploads')).toBeNull();
 		expect(resolveLocalUploadPath('https://example.com/a.webp', '/app/static/uploads')).toBeNull();
 	});

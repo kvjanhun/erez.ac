@@ -1,4 +1,7 @@
+import { stripLocalePrefix } from '$lib/i18n/ui';
 import type { SectionVisibility } from '$lib/schemas/content';
+
+export { stripLocalePrefix };
 
 export type ToggleableSection = keyof SectionVisibility;
 
@@ -7,12 +10,6 @@ export const TOGGLEABLE_SECTIONS: readonly ToggleableSection[] = [
 	'stack',
 	'contact'
 ] as const;
-
-export function stripLocalePrefix(pathname: string): string {
-	const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-	if (trimmed === '/fi') return '/';
-	return trimmed.replace(/^\/fi(?=\/)/, '') || '/';
-}
 
 export function getSectionForPath(pathname: string): ToggleableSection | null {
 	const stripped = stripLocalePrefix(pathname);

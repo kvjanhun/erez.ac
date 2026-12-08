@@ -1,13 +1,9 @@
 import type { SiteContent } from '$lib/schemas/content';
+import { maxIsoDate } from './meta';
 
 export interface SitemapEntry {
 	path: string;
 	lastmod: string;
-}
-
-function maxIsoDate(dates: string[]): string {
-	const valid = dates.filter((d) => !Number.isNaN(Date.parse(d))).sort();
-	return valid.at(-1) ?? new Date().toISOString();
 }
 
 function escapeXml(value: string): string {
