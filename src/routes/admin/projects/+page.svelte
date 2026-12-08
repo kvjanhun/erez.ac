@@ -142,6 +142,9 @@ const errorText = $derived(
 	open={confirm.pending !== null}
 	title={confirm.pending?.title ?? ''}
 	message={confirm.pending?.message ?? ''}
-	onConfirm={confirm.confirm}
+	onConfirm={() => {
+		feedback = null;
+		confirm.confirm();
+	}}
 	onCancel={confirm.cancel}
 />

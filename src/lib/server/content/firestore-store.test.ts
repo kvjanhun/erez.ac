@@ -86,6 +86,11 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 						getCol(ref.__col).set(ref.__id, structuredClone(data));
 					});
 				},
+				delete(ref: { __col: string; __id: string }) {
+					ops.push(() => {
+						getCol(ref.__col).delete(ref.__id);
+					});
+				},
 				async commit() {
 					for (const op of ops) op();
 				}
@@ -229,5 +234,57 @@ describe('FirestoreContentStore contract', () => {
 		const publicContent = await contentStore.getSiteContent();
 		expect('messages' in publicContent).toBe(false);
 		errSpy.mockRestore();
+	});
+
+	it('supports batched setMessagesRead and deleteMessages in FirestoreContentStore', async () => {
+		const { db, store } = createFakeFirestore({
+			messages: {
+				'corrupt-doc': { invalid: true }
+			}
+		});
+		const contentStore = new FirestoreContentStore(db);
+
+		await contentStore.saveMessage({
+			id: 'b1',
+			name: 'One',
+			contact: 'one@example.com',
+			contactType: 'email',
+			message: 'First batch message',
+			locale: 'en',
+			read: false,
+			createdAt: '2026-12-08T08:00:00.000Z'
+		});
+		await contentStore.saveMessage({
+			id: 'b2',
+			name: 'Two',
+			contact: '@two',
+			contactType: 'handle',
+			message: 'Second batch message',
+			locale: 'fi',
+			read: true,
+			createdAt: '2026-12-08T09:00:00.000Z'
+		});
+		await contentStore.saveMessage({
+			id: 'b3',
+			name: 'Three',
+			contact: 'three@example.com',
+			contactType: 'email',
+			message: 'Third batch message',
+			locale: 'en',
+			read: false,
+			createdAt: '2026-12-08T10:00:00.000Z'
+		});
+
+		// Only unread valid docs (b1, b3) change state; b2 (already read), corrupt-doc, and missing are skipped
+		expect(
+			await contentStore.setMessagesRead(['b1', 'b1', 'b2', 'b3', 'corrupt-doc', 'missing'], true)
+		).toBe(2);
+		expect(store.get('messages')?.get('b1')?.read).toBe(true);
+		expect(store.get('messages')?.get('b3')?.read).toBe(true);
+
+		expect(await contentStore.deleteMessages(['b1', 'b2', 'missing'])).toBe(2);
+		expect(store.get('messages')?.has('b1')).toBe(false);
+		expect(store.get('messages')?.has('b2')).toBe(false);
+		expect(store.get('messages')?.has('b3')).toBe(true);
 	});
 });

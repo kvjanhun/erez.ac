@@ -1,44 +1,91 @@
 <script lang="ts">
 import { browser } from '$app/environment';
-import { enhance as kitEnhance } from '$app/forms';
 import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 import ContactSectionToggle from '$lib/components/admin/ContactSectionToggle.svelte';
+import MessageListItem from '$lib/components/admin/MessageListItem.svelte';
+import MessagesToolbar from '$lib/components/admin/MessagesToolbar.svelte';
 import { createConfirmState } from '$lib/components/admin/confirm.svelte';
-import { buildSafeMailtoHref } from '$lib/messaging/contact';
-import type { ContactType } from '$lib/schemas/content';
-import CopyIcon from '~icons/hugeicons/copy-01';
-import TrashIcon from '~icons/hugeicons/delete-02';
-import InboxCheckIcon from '~icons/hugeicons/inbox-check';
-import InboxUnreadIcon from '~icons/hugeicons/inbox-unread';
-import MailIcon from '~icons/hugeicons/mail-01';
+import {
+	DEFAULT_LAST_DAYS,
+	DEFAULT_MESSAGE_FILTERS,
+	type MessageFilters,
+	filterMessages,
+	hasActiveMessageFilters
+} from '$lib/messaging/inbox';
 import CheckIcon from '~icons/hugeicons/tick-02';
 import type { ActionData, PageData } from './$types';
 
 const { data, form }: { data: PageData; form: ActionData } = $props();
 const confirm = createConfirmState();
 
+let filters = $state<MessageFilters>({ ...DEFAULT_MESSAGE_FILTERS });
+let selectedIdSet = $state<Set<string>>(new Set());
 let copyStatus = $state('');
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
 const unreadCount = $derived(data.messages.filter((m) => !m.read).length);
+const filteredMessages = $derived(filterMessages(data.messages, filters));
+const hasCustomFilters = $derived(hasActiveMessageFilters(filters));
+const selectedVisibleIds = $derived(
+	filteredMessages.filter((m) => selectedIdSet.has(m.id)).map((m) => m.id)
+);
+const targetMessages = $derived(
+	selectedVisibleIds.length > 0
+		? filteredMessages.filter((m) => selectedIdSet.has(m.id))
+		: filteredMessages
+);
+const targetIds = $derived(targetMessages.map((m) => m.id));
+const targetUnreadCount = $derived(targetMessages.filter((m) => !m.read).length);
+const allVisibleSelected = $derived(
+	filteredMessages.length > 0 && selectedVisibleIds.length === filteredMessages.length
+);
+const someVisibleSelected = $derived(
+	selectedVisibleIds.length > 0 && selectedVisibleIds.length < filteredMessages.length
+);
+
 const savedText = $derived(form && 'saved' in form ? form.saved : undefined);
 const errorText = $derived(form && 'error' in form ? form.error : undefined);
 
-function contactTypeLabel(type: ContactType): string {
-	if (type === 'email') return 'Email';
-	if (type === 'handle') return '@Handle';
-	return 'Contact';
+$effect(() => {
+	const existingIds = new Set(data.messages.map((m) => m.id));
+	for (const id of selectedIdSet) {
+		if (!existingIds.has(id)) {
+			selectedIdSet = new Set([...selectedIdSet].filter((entry) => existingIds.has(entry)));
+			break;
+		}
+	}
+});
+
+function toggleSelect(id: string) {
+	const next = new Set(selectedIdSet);
+	if (next.has(id)) {
+		next.delete(id);
+	} else {
+		next.add(id);
+	}
+	selectedIdSet = next;
 }
 
-function formatTimestamp(iso: string): string {
-	try {
-		return new Intl.DateTimeFormat('en-GB', {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(iso));
-	} catch {
-		return iso;
+function toggleSelectAll() {
+	const next = new Set(selectedIdSet);
+	if (allVisibleSelected) {
+		for (const msg of filteredMessages) {
+			next.delete(msg.id);
+		}
+	} else {
+		for (const msg of filteredMessages) {
+			next.add(msg.id);
+		}
 	}
+	selectedIdSet = next;
+}
+
+function clearSelection() {
+	selectedIdSet = new Set();
+}
+
+function resetFilters() {
+	filters = { ...DEFAULT_MESSAGE_FILTERS };
 }
 
 async function copyContact(contact: string) {
@@ -86,88 +133,52 @@ async function copyContact(contact: string) {
 	<ContactSectionToggle enabled={data.contactEnabled} />
 
 	{#if data.messages.length > 0}
-		<div class="grid">
-			{#each data.messages as msg (msg.id)}
-				{@const mailtoHref =
-					msg.contactType === 'email' ? buildSafeMailtoHref(msg.contact, 'Re: erez.ac') : null}
-				<article class="card msg-card" class:unread={!msg.read}>
-					<div class="row-head">
-						<div class="sender-block">
-							<h2 class="sub-h2">
-								<span>{msg.name || 'Anonymous'}</span>
-							</h2>
-							<div class="badge-row">
-								{#if !msg.read}
-									<span class="pill pill-unread">Unread</span>
-								{/if}
-								<span class="pill pill-type">{contactTypeLabel(msg.contactType)}</span>
-								<span class="pill pill-locale">{msg.locale.toUpperCase()}</span>
-							</div>
-						</div>
-						<time class="stamp" datetime={msg.createdAt}>
-							{formatTimestamp(msg.createdAt)}
-						</time>
-					</div>
+		<MessagesToolbar
+			bind:filters
+			totalCount={data.messages.length}
+			visibleCount={filteredMessages.length}
+			selectedCount={selectedVisibleIds.length}
+			{targetIds}
+			{targetUnreadCount}
+			{allVisibleSelected}
+			{someVisibleSelected}
+			confirmAction={confirm.enhance}
+			onToggleSelectAll={toggleSelectAll}
+			onClearSelection={clearSelection}
+			onResetFilters={resetFilters}
+		/>
 
-					<div class="contact-strip">
-						<span class="contact-label">Contact</span>
-						<span class="contact-value">{msg.contact}</span>
-					</div>
-
-					<p class="msg-body">{msg.message}</p>
-
-					<div class="msg-actions">
-						<div class="action-group">
-							{#if mailtoHref}
-								<a class="btn-solid tiny" href={mailtoHref}>
-									<MailIcon width={13} height={13} aria-hidden="true" />
-									Reply via Email
-								</a>
-							{/if}
-							<button
-								type="button"
-								class="btn-ghost tiny"
-								onclick={() => copyContact(msg.contact)}
-							>
-								<CopyIcon width={13} height={13} aria-hidden="true" />
-								Copy contact
-							</button>
-						</div>
-
-						<div class="action-group">
-							<form method="POST" action="?/toggleRead" use:kitEnhance>
-								<input type="hidden" name="id" value={msg.id} />
-								<input type="hidden" name="read" value={msg.read ? 'false' : 'true'} />
-								<button type="submit" class="btn-ghost tiny">
-									{#if msg.read}
-										<InboxUnreadIcon width={13} height={13} aria-hidden="true" />
-										Mark unread
-									{:else}
-										<InboxCheckIcon width={13} height={13} aria-hidden="true" />
-										Mark read
-									{/if}
-								</button>
-							</form>
-
-							<form
-								method="POST"
-								action="?/deleteMessage"
-								use:kitEnhance={confirm.enhance(
-									`Delete message from ${msg.name || msg.contact}?`,
-									'This permanently removes the message from your inbox.'
-								)}
-							>
-								<input type="hidden" name="id" value={msg.id} />
-								<button type="submit" class="btn-ghost tiny">
-									<TrashIcon width={13} height={13} aria-hidden="true" />
-									Delete
-								</button>
-							</form>
-						</div>
-					</div>
-				</article>
-			{/each}
-		</div>
+		{#if filteredMessages.length > 0}
+			<div class="card msg-ledger">
+				<ul class="msg-list" role="list">
+					{#each filteredMessages as msg (msg.id)}
+						<MessageListItem
+							{msg}
+							selected={selectedIdSet.has(msg.id)}
+							confirmAction={confirm.enhance}
+							onToggleSelect={toggleSelect}
+							onCopyContact={copyContact}
+						/>
+					{/each}
+				</ul>
+			</div>
+		{:else}
+			<div class="card empty-filter">
+				{#if hasCustomFilters}
+					<p class="empty">No messages match the current search or filters.</p>
+					<button type="button" class="btn-ghost tiny" onclick={resetFilters}>Clear filters</button>
+				{:else}
+					<p class="empty">No messages in the last {DEFAULT_LAST_DAYS} days.</p>
+					<button
+						type="button"
+						class="btn-ghost tiny"
+						onclick={() => (filters.lastDays = null)}
+					>
+						Show older messages
+					</button>
+				{/if}
+			</div>
+		{/if}
 	{:else}
 		<div class="card">
 			<p class="empty">
@@ -181,6 +192,7 @@ async function copyContact(contact: string) {
 	open={confirm.pending !== null}
 	title={confirm.pending?.title ?? ''}
 	message={confirm.pending?.message ?? ''}
+	confirmLabel={confirm.pending?.confirmLabel}
 	onConfirm={confirm.confirm}
 	onCancel={confirm.cancel}
 />
@@ -208,99 +220,23 @@ async function copyContact(contact: string) {
 		background: color-mix(in oklab, var(--status-ok) 12%, var(--surface));
 	}
 
-	.msg-card {
-		gap: 0.9rem;
+	.msg-ledger {
+		padding: 0;
+		gap: 0;
+		overflow: hidden;
 	}
 
-	.msg-card.unread {
-		border-inline-start: 3px solid var(--accent-on-surface);
-	}
-
-	.sender-block {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem 0.75rem;
-	}
-
-	.badge-row {
-		display: inline-flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.35rem;
-	}
-
-	.pill {
-		font-family: var(--font-mono);
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		padding: 0.16rem 0.5rem;
-		border-radius: 999px;
-		border: 1px solid var(--border);
-		color: var(--ink-muted);
-	}
-
-	.pill-unread {
-		border-color: var(--accent-on-surface);
-		background: var(--accent-on-surface);
-		color: var(--accent-on-surface-ink);
-		font-weight: 600;
-	}
-
-	.pill-type {
-		background: var(--surface-recessed);
-		color: var(--ink);
-	}
-
-	.contact-strip {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.4rem 0.65rem;
-		padding: 0.55rem 0.75rem;
-		background: var(--surface-recessed);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-control);
-		font-family: var(--font-mono);
-	}
-
-	.contact-label {
-		font-size: 0.68rem;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-		color: var(--ink-muted);
-	}
-
-	.contact-value {
-		font-size: 0.82rem;
-		color: var(--ink);
-		overflow-wrap: anywhere;
-	}
-
-	.msg-body {
+	.msg-list {
+		display: grid;
 		margin: 0;
-		font-size: 0.95rem;
-		line-height: 1.6;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
-		color: var(--ink);
+		padding: 0;
 	}
 
-	.msg-actions {
+	.empty-filter {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: center;
-		gap: 0.6rem;
-		padding-block-start: 0.35rem;
-		border-block-start: 1px solid var(--border);
-	}
-
-	.action-group {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.45rem;
+		gap: 0.75rem;
 	}
 </style>

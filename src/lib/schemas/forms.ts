@@ -107,6 +107,16 @@ export function projectToFormData(project: Project): ProjectFormInput {
 	};
 }
 
+export const projectImageMetadataSchema = z.object({
+	projectId: projectSchema.shape.id,
+	imageId: z.string().trim().min(1, 'Missing image ID.'),
+	altEn: z.string().trim().min(1, 'English alt text is required.'),
+	altFi: z.string().trim().min(1, 'Finnish alt text is required.'),
+	captionEn: z.string().trim().min(1, 'English caption is required.'),
+	captionFi: z.string().trim().min(1, 'Finnish caption is required.')
+});
+export type ProjectImageMetadataInput = z.infer<typeof projectImageMetadataSchema>;
+
 export const galleryFormSchema = z.object({
 	titleEn: z.string().trim().min(1, 'English title is required'),
 	titleFi: z.string().trim().min(1, 'Finnish title is required'),

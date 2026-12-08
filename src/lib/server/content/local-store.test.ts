@@ -79,4 +79,37 @@ describe('LocalJsonContentStore resilience', () => {
 		await store.deleteMessage('msg-1');
 		expect((await store.getMessages()).map((m) => m.id)).toEqual(['msg-2']);
 	});
+
+	it('supports batch mark-read and batch delete atomically on contact messages', async () => {
+		tempDir = await mkdtemp(join(tmpdir(), 'erez-store-'));
+		const filePath = join(tempDir, 'content.json');
+		const store = new LocalJsonContentStore(filePath);
+
+		for (const [id, read, createdAt] of [
+			['m1', false, '2026-12-07T08:00:00.000Z'],
+			['m2', true, '2026-12-07T09:00:00.000Z'],
+			['m3', false, '2026-12-07T10:00:00.000Z']
+		] as const) {
+			await store.saveMessage({
+				id,
+				name: `Sender ${id}`,
+				contact: `${id}@example.com`,
+				contactType: 'email',
+				message: `Body for ${id}`,
+				locale: 'en',
+				read,
+				createdAt
+			});
+		}
+
+		// Marks only unread target messages and deduplicates / ignores missing IDs
+		expect(await store.setMessagesRead(['m1', 'm1', 'm2', 'missing'], true)).toBe(1);
+		const afterMark = await store.getMessages();
+		expect(afterMark.find((m) => m.id === 'm1')?.read).toBe(true);
+		expect(afterMark.find((m) => m.id === 'm3')?.read).toBe(false);
+
+		expect(await store.deleteMessages([])).toBe(0);
+		expect(await store.deleteMessages(['m1', 'm3', 'missing'])).toBe(2);
+		expect((await store.getMessages()).map((m) => m.id)).toEqual(['m2']);
+	});
 });

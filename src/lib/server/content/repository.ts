@@ -22,7 +22,9 @@ export interface ContentStore {
 	getMessages(): Promise<ContactMessage[]>;
 	saveMessage(message: ContactMessage): Promise<void>;
 	setMessageRead(id: string, read: boolean): Promise<boolean>;
+	setMessagesRead(ids: string[], read: boolean): Promise<number>;
 	deleteMessage(id: string): Promise<void>;
+	deleteMessages(ids: string[]): Promise<number>;
 }
 
 const CACHE_TTL_MS = 60_000;

@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
@@ -365,38 +366,241 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	);
 	expect(xssFired).toBe(false);
 
-	// Populated /admin/messages cards must also pass WCAG A/AA in light and dark themes
+	// Populated /admin/messages compact expandable list passes WCAG A/AA without overflow across viewports & themes
+	for (const viewport of [
+		{ width: 1280, height: 800 },
+		{ width: 390, height: 844 }
+	]) {
+		await page.setViewportSize(viewport);
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme });
+			const axe = await new AxeBuilder({ page })
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+				.analyze();
+			expect(
+				axe.violations,
+				`Axe violations on populated /admin/messages (${viewport.width}px ${colorScheme})`
+			).toEqual([]);
+			const overflow = await page.evaluate(
+				() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+			);
+			expect(
+				overflow,
+				`Overflow on /admin/messages (${viewport.width}px ${colorScheme})`
+			).toBeLessThanOrEqual(0);
+		}
+	}
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.emulateMedia({ colorScheme: 'light' });
+
+	// Both messages start collapsed in the compact ledger
+	const rows = page.locator('li.msg-row');
+	await expect(rows).toHaveCount(2);
+	await expect(page.locator('details.msg-disclosure[open]')).toHaveCount(0);
+
+	// Checkbox is vertically centered with the summary row and shares its hover background
+	const firstRow = rows.first();
+	const firstSummary = firstRow.locator('summary.msg-summary');
+	const firstSelectCell = firstRow.locator('.row-select');
+	const firstCheckbox = firstSelectCell.locator('input[type="checkbox"]');
+	const firstChevron = firstSummary.locator('.disclosure-chevron');
+
+	const collapsedBoxes = {
+		row: await firstRow.boundingBox(),
+		select: await firstSelectCell.boundingBox(),
+		summary: await firstSummary.boundingBox(),
+		checkbox: await firstCheckbox.boundingBox(),
+		chevron: await firstChevron.boundingBox()
+	};
+	expect(
+		collapsedBoxes.row &&
+			collapsedBoxes.select &&
+			collapsedBoxes.summary &&
+			collapsedBoxes.checkbox &&
+			collapsedBoxes.chevron
+	).toBeTruthy();
+	if (
+		collapsedBoxes.row &&
+		collapsedBoxes.select &&
+		collapsedBoxes.summary &&
+		collapsedBoxes.checkbox &&
+		collapsedBoxes.chevron
+	) {
+		expect(Math.abs(collapsedBoxes.select.x - collapsedBoxes.row.x)).toBeLessThanOrEqual(0.5);
+		expect(
+			Math.abs(collapsedBoxes.select.height - collapsedBoxes.summary.height)
+		).toBeLessThanOrEqual(1);
+		const checkboxCenterY = collapsedBoxes.checkbox.y + collapsedBoxes.checkbox.height / 2;
+		const chevronCenterY = collapsedBoxes.chevron.y + collapsedBoxes.chevron.height / 2;
+		expect(Math.abs(checkboxCenterY - chevronCenterY)).toBeLessThanOrEqual(1);
+	}
+
+	await firstSummary.hover();
+	await expect(firstSelectCell).toHaveCSS('background-color', 'rgba(21, 24, 29, 0.06)');
+	await expect(firstSummary).toHaveCSS('background-color', 'rgba(21, 24, 29, 0.06)');
+
+	// Date filter defaults to 366 days, filters older messages automatically, and supports custom N days
+	const daysInput = page.getByLabel('Last N days');
+	await expect(daysInput).toHaveValue('366');
+
+	const storePath = 'data/playwright-test.json';
+	const storeJson = JSON.parse(readFileSync(storePath, 'utf8'));
+	const nowMs = Date.now();
+	storeJson.messages.push(
+		{
+			id: 'msg-10d',
+			name: 'Ten Days Ago',
+			contact: 'tendays@example.com',
+			contactType: 'email',
+			message: 'Sent ten days ago within the default window.',
+			locale: 'en',
+			read: true,
+			createdAt: new Date(nowMs - 10 * 86_400_000).toISOString()
+		},
+		{
+			id: 'msg-400d',
+			name: 'Over One Year',
+			contact: 'archived@example.com',
+			contactType: 'email',
+			message: 'Sent 400 days ago outside the default 366-day window.',
+			locale: 'en',
+			read: true,
+			createdAt: new Date(nowMs - 400 * 86_400_000).toISOString()
+		}
+	);
+	writeFileSync(storePath, `${JSON.stringify(storeJson, null, 2)}\n`, 'utf8');
+	await page.reload();
+
+	// Default 366-day filter hides the 400-day-old message while showing the other 3
+	await expect(daysInput).toHaveValue('366');
+	await expect(rows).toHaveCount(3);
+	await expect(page.getByText('Showing 3 of 4')).toBeVisible();
+	await expect(page.locator('li.msg-row', { hasText: 'Over One Year' })).toHaveCount(0);
+
+	// Last 7 days excludes the 10-day-old message as well
+	await daysInput.fill('7');
+	await expect(rows).toHaveCount(2);
+	await expect(page.locator('li.msg-row', { hasText: 'Ten Days Ago' })).toHaveCount(0);
+
+	// Clearing Last N days reveals the 400-day-old message; Clear filters restores 366
+	await daysInput.fill('');
+	await expect(rows).toHaveCount(4);
+	await expect(page.locator('li.msg-row', { hasText: 'Over One Year' })).toHaveCount(1);
+
+	// Delete the two seeded date-test messages so subsequent checks run cleanly on the 2 real submissions
+	await page
+		.locator('li.msg-row', { hasText: 'Ten Days Ago' })
+		.locator('input[type="checkbox"]')
+		.check();
+	await page
+		.locator('li.msg-row', { hasText: 'Over One Year' })
+		.locator('input[type="checkbox"]')
+		.check();
+	await page.getByRole('button', { name: 'Delete selected' }).click();
+	await page.locator('dialog[open]').getByRole('button', { name: 'Delete selected' }).click();
+	await expect(page.getByRole('status')).toContainText(/Deleted 2 messages/i);
+
+	await page.getByRole('button', { name: /Clear filters/i }).click();
+	await expect(daysInput).toHaveValue('366');
+	await expect(rows).toHaveCount(2);
+
+	// Filterable search narrows by query, type, and locale cleanly and resets via Clear filters
+	await page.getByLabel('Search').fill('Ada');
+	await expect(rows).toHaveCount(1);
+	await expect(rows.first()).toContainText('Ada Lovelace');
+	await page.getByRole('button', { name: /Clear filters/i }).click();
+	await expect(rows).toHaveCount(2);
+
+	await page.getByLabel('Type').selectOption('email');
+	await expect(rows).toHaveCount(1);
+	await page.getByLabel('Locale').selectOption('fi');
+	await expect(rows).toHaveCount(0);
+	await expect(page.getByText(/No messages match/i)).toBeVisible();
+	await page
+		.getByRole('button', { name: /Clear filters/i })
+		.first()
+		.click();
+	await expect(rows).toHaveCount(2);
+
+	// Expand Ada's row via summary to verify XSS-safe body, mailto link, and per-message read toggle
+	const adaRow = page.locator('li.msg-row', { hasText: 'Ada Lovelace' });
+	await adaRow.locator('summary.msg-summary').click();
+	await expect(adaRow.locator('details.msg-disclosure')).toHaveAttribute('open', '');
+	await expect(adaRow).toContainText(xssPayload);
+	await expect(adaRow.getByRole('link', { name: /Reply via Email/i })).toHaveAttribute(
+		'href',
+		/^mailto:ada%40example\.com/
+	);
+
+	// Expanded row also passes WCAG A/AA in both themes
 	for (const colorScheme of ['light', 'dark'] as const) {
 		await page.emulateMedia({ colorScheme });
 		const axe = await new AxeBuilder({ page })
 			.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
 			.analyze();
-		expect(axe.violations, `Axe violations on populated /admin/messages (${colorScheme})`).toEqual(
+		expect(axe.violations, `Axe violations on expanded /admin/messages (${colorScheme})`).toEqual(
 			[]
 		);
 	}
+	await page.emulateMedia({ colorScheme: 'light' });
 
-	const adaCard = page.locator('article.msg-card', { hasText: 'Ada Lovelace' });
-	await expect(adaCard).toBeVisible();
-	await expect(adaCard).toContainText(xssPayload);
-	await expect(adaCard.getByRole('link', { name: /Reply via Email/i })).toHaveAttribute(
-		'href',
-		/^mailto:ada%40example\.com/
-	);
-
-	// Mark read toggles cleanly
-	await adaCard.getByRole('button', { name: /Mark read/i }).click();
+	await adaRow.getByRole('button', { name: /Mark read/i }).click();
 	await expect(page.getByRole('status')).toContainText(/Marked message as read/i);
-	await expect(adaCard.getByRole('button', { name: /Mark unread/i })).toBeVisible();
+	await expect(adaRow.getByRole('button', { name: /Mark unread/i })).toBeVisible();
 
-	// Delete works via ConfirmDialog
-	await adaCard.getByRole('button', { name: /Delete/i }).click();
-	await page
-		.locator('dialog[open]')
-		.getByRole('button', { name: /Delete/i })
-		.click();
-	await expect(page.getByRole('status')).toContainText(/Message deleted/i);
-	await expect(page.locator('article.msg-card', { hasText: 'Ada Lovelace' })).toHaveCount(0);
+	// Status filter separates read vs unread messages
+	await page.getByLabel('Status').selectOption('unread');
+	await expect(rows).toHaveCount(1);
+	await expect(rows.first()).toContainText('@playwright_sender');
+	await page.getByLabel('Status').selectOption('read');
+	await expect(rows).toHaveCount(1);
+	await expect(rows.first()).toContainText('Ada Lovelace');
+	await page.getByRole('button', { name: /Clear filters/i }).click();
+	await expect(rows).toHaveCount(2);
+
+	// Mass operations default to "Mark all as read" and "Delete all" with 0 messages selected
+	await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Delete all' })).toBeVisible();
+
+	// Selecting a message switches mass actions to "Mark selected as read" and "Delete selected"
+	const senderRow = page.locator('li.msg-row', { hasText: '@playwright_sender' });
+	await senderRow.locator('input[type="checkbox"]').check();
+	await expect(page.getByText('1 selected')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Mark selected as read' })).toBeEnabled();
+	await expect(page.getByRole('button', { name: 'Delete selected' })).toBeEnabled();
+
+	// Mark selected as read updates only the selected message and clears selection
+	await page.getByRole('button', { name: 'Mark selected as read' }).click();
+	await expect(page.getByRole('status')).toContainText(/Marked 1 message as read/i);
+	await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeDisabled();
+
+	// Re-mark Ada unread, then test "Mark all as read"
+	await adaRow.locator('summary.msg-summary').click();
+	await adaRow.getByRole('button', { name: /Mark unread/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Marked message as unread/i);
+	await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeEnabled();
+	await page.getByRole('button', { name: 'Mark all as read' }).click();
+	await expect(page.getByRole('status')).toContainText(/Marked 1 message as read/i);
+
+	// Delete selected asks for confirmation (cancel preserves, confirm deletes only selected)
+	await adaRow.locator('input[type="checkbox"]').check();
+	await page.getByRole('button', { name: 'Delete selected' }).click();
+	await expect(page.locator('dialog[open]')).toContainText(/Delete 1 selected message/i);
+	await page.locator('dialog[open]').getByRole('button', { name: 'Cancel' }).click();
+	await expect(rows).toHaveCount(2);
+
+	await page.getByRole('button', { name: 'Delete selected' }).click();
+	await page.locator('dialog[open]').getByRole('button', { name: 'Delete selected' }).click();
+	await expect(page.getByRole('status')).toContainText(/Deleted 1 message/i);
+	await expect(page.locator('li.msg-row', { hasText: 'Ada Lovelace' })).toHaveCount(0);
+	await expect(rows).toHaveCount(1);
+
+	// Delete all asks for confirmation and empties the inbox cleanly
+	await page.getByRole('button', { name: 'Delete all' }).click();
+	await expect(page.locator('dialog[open]')).toContainText(/Delete all 1 message/i);
+	await page.locator('dialog[open]').getByRole('button', { name: 'Delete all' }).click();
+	await expect(page.getByRole('status')).toContainText(/Deleted 1 message/i);
+	await expect(page.getByText(/No contact messages yet/i)).toBeVisible();
 });
 
 test('CMS section visibility toggles hide links, return 404 on disabled routes/APIs, and update sitemap', async ({
@@ -578,6 +782,10 @@ test('overview highlight edits and additions persist across reload without touch
 	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
 	await expect(page).toHaveURL(/\/admin$/);
 
+	// Overview highlight descriptions render as 2-row textareas
+	await expect(page.locator('textarea#hl-den-0')).toHaveAttribute('rows', '2');
+	await expect(page.locator('textarea#hl-dfi-0')).toHaveAttribute('rows', '2');
+
 	// Edit ONLY existing highlight fields (no other top-level profile inputs modified)
 	await page.locator('#hl-icon-0').selectOption('server');
 	await page.locator('#hl-ten-0').fill('Updated Web Systems');
@@ -745,4 +953,114 @@ test('stack layer nested entry edits persist and duplicate entry names surface a
 	);
 	expect(newStackInvalid).toBe(false);
 	await expect(page.locator('#new-stack-group-id')).toHaveValue('');
+});
+
+test('project image alt text and captions can be updated after upload and reflect live in EN/FI', async ({
+	page
+}) => {
+	const tinyPng = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+		'base64'
+	);
+
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	await page.goto('/admin/projects');
+	const sanakennoCard = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+
+	// Upload a screenshot with initial EN/FI alt text and caption
+	await sanakennoCard.locator('#img-file-sanakenno').setInputFiles({
+		name: 'sanakenno-board.png',
+		mimeType: 'image/png',
+		buffer: tinyPng
+	});
+	await sanakennoCard.locator('#alt-en-sanakenno').fill('Initial EN alt');
+	await sanakennoCard.locator('#alt-fi-sanakenno').fill('Alkuperäinen FI alt');
+	await sanakennoCard.locator('#cap-en-sanakenno').fill('Initial EN caption');
+	await sanakennoCard.locator('#cap-fi-sanakenno').fill('Alkuperäinen FI kuvateksti');
+	await sanakennoCard.getByRole('button', { name: /Upload Image/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Uploaded image/i);
+
+	const imgCard = sanakennoCard.locator('.img-card').first();
+	await expect(imgCard).toBeVisible();
+	await expect(imgCard.locator('input[name="altEn"]')).toHaveValue('Initial EN alt');
+	await expect(imgCard.locator('input[name="altFi"]')).toHaveValue('Alkuperäinen FI alt');
+	await expect(imgCard.locator('input[name="captionEn"]')).toHaveValue('Initial EN caption');
+	await expect(imgCard.locator('input[name="captionFi"]')).toHaveValue(
+		'Alkuperäinen FI kuvateksti'
+	);
+
+	// Update alt text and caption after upload and verify persistence across reload
+	await imgCard.locator('input[name="altEn"]').fill('Updated EN alt');
+	await imgCard.locator('input[name="altFi"]').fill('Päivitetty FI alt');
+	await imgCard.locator('input[name="captionEn"]').fill('Updated EN caption');
+	await imgCard.locator('input[name="captionFi"]').fill('Päivitetty FI kuvateksti');
+	await imgCard.getByRole('button', { name: /Save Image/i }).click();
+	await expect(page.getByRole('status')).toContainText(/Updated image details/i);
+
+	await page.reload();
+	const reloadedImgCard = page
+		.locator('article.card', { hasText: 'Sanakenno' })
+		.first()
+		.locator('.img-card')
+		.first();
+	await expect(reloadedImgCard.locator('input[name="altEn"]')).toHaveValue('Updated EN alt');
+	await expect(reloadedImgCard.locator('input[name="altFi"]')).toHaveValue('Päivitetty FI alt');
+	await expect(reloadedImgCard.locator('input[name="captionEn"]')).toHaveValue(
+		'Updated EN caption'
+	);
+	await expect(reloadedImgCard.locator('input[name="captionFi"]')).toHaveValue(
+		'Päivitetty FI kuvateksti'
+	);
+
+	// Verify WCAG A/AA and zero horizontal overflow on /admin/projects with populated image editor
+	for (const viewport of [
+		{ width: 1280, height: 800 },
+		{ width: 390, height: 844 }
+	]) {
+		await page.setViewportSize(viewport);
+		for (const colorScheme of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme });
+			const axe = await new AxeBuilder({ page })
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+				.analyze();
+			expect(
+				axe.violations,
+				`Axe violations on /admin/projects image editor (${viewport.width}px ${colorScheme})`
+			).toEqual([]);
+			const overflow = await page.evaluate(
+				() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+			);
+			expect(overflow).toBeLessThanOrEqual(0);
+		}
+	}
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.emulateMedia({ colorScheme: 'light' });
+
+	// Verify updated alt text and lightbox captions render on public EN and FI /projects pages
+	await page.goto('/projects');
+	const enPhoto = page.locator('img.project-photo').first();
+	await expect(enPhoto).toHaveAttribute('alt', 'Updated EN alt');
+	await page.locator('button.media-trigger').first().click();
+	await expect(page.locator('dialog[open]')).toContainText('Updated EN caption');
+
+	await page.goto('/fi/projects');
+	const fiPhoto = page.locator('img.project-photo').first();
+	await expect(fiPhoto).toHaveAttribute('alt', 'Päivitetty FI alt');
+	await page.locator('button.media-trigger').first().click();
+	await expect(page.locator('dialog[open]')).toContainText('Päivitetty FI kuvateksti');
+
+	// Clean up uploaded test image via Remove + ConfirmDialog
+	await page.goto('/admin/projects');
+	await page
+		.locator('article.card', { hasText: 'Sanakenno' })
+		.first()
+		.locator('.img-card')
+		.first()
+		.getByRole('button', { name: /Remove/i })
+		.click();
+	await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByRole('status')).toContainText(/Removed project image/i);
 });

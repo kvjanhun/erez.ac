@@ -142,9 +142,40 @@ export class LocalJsonContentStore implements ContentStore {
 		return true;
 	}
 
+	async setMessagesRead(ids: string[], read: boolean): Promise<number> {
+		const targetIds = new Set(ids.map((id) => id.trim()).filter(Boolean));
+		if (targetIds.size === 0) return 0;
+
+		const data = await this.readAll();
+		let updated = 0;
+		data.messages = data.messages.map((msg) => {
+			if (!targetIds.has(msg.id) || msg.read === read) return msg;
+			updated += 1;
+			return { ...msg, read };
+		});
+		if (updated > 0) {
+			await this.writeAll(data);
+		}
+		return updated;
+	}
+
 	async deleteMessage(id: string): Promise<void> {
 		const data = await this.readAll();
 		data.messages = data.messages.filter((m) => m.id !== id);
 		await this.writeAll(data);
+	}
+
+	async deleteMessages(ids: string[]): Promise<number> {
+		const targetIds = new Set(ids.map((id) => id.trim()).filter(Boolean));
+		if (targetIds.size === 0) return 0;
+
+		const data = await this.readAll();
+		const before = data.messages.length;
+		data.messages = data.messages.filter((m) => !targetIds.has(m.id));
+		const deleted = before - data.messages.length;
+		if (deleted > 0) {
+			await this.writeAll(data);
+		}
+		return deleted;
 	}
 }

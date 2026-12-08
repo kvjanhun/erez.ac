@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { projectSchema } from '$lib/schemas/content';
-import { projectFormSchema, projectToFormData, zodAdapter } from '$lib/schemas/forms';
+import {
+	projectFormSchema,
+	projectImageMetadataSchema,
+	projectToFormData,
+	zodAdapter
+} from '$lib/schemas/forms';
 import { requireAdmin } from '$lib/server/auth/session';
 import {
 	getContentStore,
@@ -107,6 +112,53 @@ export const actions: Actions = {
 			if (uploadedUrl) await deleteImageAsset(uploadedUrl);
 			return fail(400, { error: err instanceof Error ? err.message : 'Image upload failed.' });
 		}
+	},
+
+	updateImage: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const parsed = projectImageMetadataSchema.safeParse({
+			projectId: String(fd.get('projectId') ?? ''),
+			imageId: String(fd.get('imageId') ?? ''),
+			altEn: String(fd.get('altEn') ?? ''),
+			altFi: String(fd.get('altFi') ?? ''),
+			captionEn: String(fd.get('captionEn') ?? ''),
+			captionFi: String(fd.get('captionFi') ?? '')
+		});
+		if (!parsed.success) {
+			return fail(400, {
+				error: parsed.error.issues[0]?.message ?? 'Invalid image metadata.'
+			});
+		}
+
+		const { projectId, imageId, altEn, altFi, captionEn, captionFi } = parsed.data;
+		const site = await getFreshSiteContent();
+		const project = site.projects.find((p) => p.id === projectId);
+		if (!project) return fail(404, { error: 'Project not found.' });
+		if (!project.images.some((img) => img.id === imageId)) {
+			return fail(404, { error: 'Project image not found.' });
+		}
+
+		const updated = projectSchema.parse({
+			...project,
+			images: project.images.map((img) =>
+				img.id === imageId
+					? {
+							...img,
+							alt: { en: altEn, fi: altFi },
+							caption: { en: captionEn, fi: captionFi }
+						}
+					: img
+			),
+			updatedAt: new Date().toISOString()
+		});
+
+		await getContentStore().saveProject(updated);
+		invalidateContentCache();
+		if (site.profile.sections.projects) {
+			await notifySearchEngines(['/projects']);
+		}
+		return { saved: `Updated image details for "${project.title}".` };
 	},
 
 	removeImage: async ({ request, locals }) => {

@@ -59,5 +59,47 @@ export const actions: Actions = {
 
 		await getContentStore().deleteMessage(id);
 		return { saved: 'Message deleted.' };
+	},
+
+	bulkMarkRead: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const ids = fd
+			.getAll('ids')
+			.map((v) => String(v).trim())
+			.filter(Boolean);
+		if (ids.length === 0) {
+			return fail(400, { error: 'No messages to mark as read.' });
+		}
+
+		const updated = await getContentStore().setMessagesRead(ids, true);
+		if (updated === 0) {
+			return { saved: 'All target messages are already marked as read.' };
+		}
+		return {
+			saved: updated === 1 ? 'Marked 1 message as read.' : `Marked ${updated} messages as read.`
+		};
+	},
+
+	bulkDelete: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const ids = fd
+			.getAll('ids')
+			.map((v) => String(v).trim())
+			.filter(Boolean);
+		if (ids.length === 0) {
+			return fail(400, { error: 'No messages selected to delete.' });
+		}
+
+		const deleted = await getContentStore().deleteMessages(ids);
+		return {
+			saved:
+				deleted === 0
+					? 'No messages were deleted.'
+					: deleted === 1
+						? 'Deleted 1 message.'
+						: `Deleted ${deleted} messages.`
+		};
 	}
 };

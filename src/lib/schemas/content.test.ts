@@ -11,6 +11,7 @@ import legacyProdV1 from './fixtures/legacy-prod-v1.json';
 import {
 	profileFormSchema,
 	profileToFormData,
+	projectImageMetadataSchema,
 	stackGroupFormSchema,
 	stackGroupToFormData
 } from './forms';
@@ -160,5 +161,29 @@ describe('content & contact Zod schemas', () => {
 		};
 		const res = stackGroupFormSchema.safeParse(duplicate);
 		expect(res.success).toBe(false);
+	});
+
+	it('validates bilingual project image metadata updates cleanly', () => {
+		expect(
+			projectImageMetadataSchema.safeParse({
+				projectId: 'sanakenno',
+				imageId: 'img-1234',
+				altEn: 'Sanakenno daily board',
+				altFi: 'Sanakennon päivittäinen pelilauta',
+				captionEn: 'Daily Finnish word puzzle',
+				captionFi: 'Päivittäinen suomenkielinen sanapeli'
+			}).success
+		).toBe(true);
+
+		expect(
+			projectImageMetadataSchema.safeParse({
+				projectId: 'sanakenno',
+				imageId: 'img-1234',
+				altEn: '   ',
+				altFi: 'FI alt',
+				captionEn: 'EN cap',
+				captionFi: 'FI cap'
+			}).success
+		).toBe(false);
 	});
 });

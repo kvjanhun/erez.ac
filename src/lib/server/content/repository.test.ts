@@ -35,7 +35,9 @@ function createStubStore(getSiteContent: () => Promise<SiteContent>): ContentSto
 		getMessages: unimplemented,
 		saveMessage: unimplemented,
 		setMessageRead: unimplemented,
-		deleteMessage: unimplemented
+		setMessagesRead: unimplemented,
+		deleteMessage: unimplemented,
+		deleteMessages: unimplemented
 	};
 }
 

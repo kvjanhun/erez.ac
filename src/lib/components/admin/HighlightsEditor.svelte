@@ -106,21 +106,21 @@ function updateLocalized(
 			<div class="two-col">
 				<div class="field">
 					<label for={`hl-den-${i}`}>Description (EN)</label>
-					<input
+					<textarea
 						id={`hl-den-${i}`}
-						type="text"
+						rows="2"
 						bind:value={() => item.description.en, (v) => updateLocalized(i, 'description', 'en', v)}
 						required
-					/>
+					></textarea>
 				</div>
 				<div class="field">
 					<label for={`hl-dfi-${i}`}>Description (FI)</label>
-					<input
+					<textarea
 						id={`hl-dfi-${i}`}
-						type="text"
+						rows="2"
 						bind:value={() => item.description.fi, (v) => updateLocalized(i, 'description', 'fi', v)}
 						required
-					/>
+					></textarea>
 				</div>
 			</div>
 		</div>

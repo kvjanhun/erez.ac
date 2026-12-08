@@ -15,6 +15,8 @@ import { Firestore } from '@google-cloud/firestore';
 import { createDefaultContent } from './defaults';
 import type { ContentStore } from './repository';
 
+const FIRESTORE_BATCH_LIMIT = 500;
+
 /**
  * Granular Firestore document layout (no monolithic blob):
  * - site/profile
@@ -172,7 +174,52 @@ export class FirestoreContentStore implements ContentStore {
 		return true;
 	}
 
+	async setMessagesRead(ids: string[], read: boolean): Promise<number> {
+		const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+		if (uniqueIds.length === 0) return 0;
+
+		const col = this.db.collection('messages');
+		const snaps = await Promise.all(uniqueIds.map((id) => col.doc(id).get()));
+		const updates: Array<{ id: string; data: ContactMessage }> = [];
+
+		for (const snap of snaps) {
+			if (!snap.exists) continue;
+			const parsed = contactMessageSchema.safeParse({ ...snap.data(), id: snap.id });
+			if (!parsed.success || parsed.data.read === read) continue;
+			updates.push({ id: snap.id, data: { ...parsed.data, read } });
+		}
+
+		for (let i = 0; i < updates.length; i += FIRESTORE_BATCH_LIMIT) {
+			const batch = this.db.batch();
+			for (const entry of updates.slice(i, i + FIRESTORE_BATCH_LIMIT)) {
+				batch.set(col.doc(entry.id), entry.data);
+			}
+			await batch.commit();
+		}
+
+		return updates.length;
+	}
+
 	async deleteMessage(id: string): Promise<void> {
 		await this.db.collection('messages').doc(id).delete();
+	}
+
+	async deleteMessages(ids: string[]): Promise<number> {
+		const uniqueIds = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
+		if (uniqueIds.length === 0) return 0;
+
+		const col = this.db.collection('messages');
+		const snaps = await Promise.all(uniqueIds.map((id) => col.doc(id).get()));
+		const existingIds = snaps.filter((snap) => snap.exists).map((snap) => snap.id);
+
+		for (let i = 0; i < existingIds.length; i += FIRESTORE_BATCH_LIMIT) {
+			const batch = this.db.batch();
+			for (const id of existingIds.slice(i, i + FIRESTORE_BATCH_LIMIT)) {
+				batch.delete(col.doc(id));
+			}
+			await batch.commit();
+		}
+
+		return existingIds.length;
 	}
 }

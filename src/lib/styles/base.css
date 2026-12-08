@@ -179,6 +179,10 @@
 	.btn-ghost:hover:not(:disabled) {
 		background: var(--surface-hover);
 	}
+	.btn-ghost:disabled {
+		opacity: 0.45;
+		cursor: not-allowed;
+	}
 }
 
 @layer utilities {
