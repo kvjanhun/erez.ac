@@ -36,23 +36,58 @@ test('SEO endpoints, per-route metadata, Open Graph, page-scoped JSON-LD, and se
 		expect(assetResp.ok(), `expected 200 OK on ${asset}`).toBe(true);
 	}
 
-	// Verify unique meta descriptions, single title/description tags, OG/Twitter tags, and single h1 per route
+	// Verify unique meta descriptions, single title/description tags, OG/Twitter tags, and expected h1 per route
 	const descriptions = new Set<string>();
 	const routes = [
-		{ path: '/', expectedLd: '"@type":"ProfilePage"', expectedH1: 'Konsta Janhunen' },
-		{ path: '/projects', expectedLd: '"@type":"CollectionPage"', expectedH1: /Selected work/i },
-		{ path: '/stack', expectedLd: '"@type":"WebPage"', expectedH1: /Tools I reach for/i },
-		{ path: '/contact', expectedLd: '"@type":"ContactPage"', expectedH1: /Reach me directly/i },
-		{ path: '/privacy', expectedLd: '"@type":"WebPage"', expectedH1: 'Privacy Notice' },
-		{ path: '/licenses', expectedLd: '"@type":"WebPage"', expectedH1: 'Open-Source Licenses' }
+		{
+			path: '/',
+			expectedLd: '"@type":"ProfilePage"',
+			expectedTitle: 'Konsta Janhunen — Full-stack & integration developer',
+			expectedH1: 'Konsta Janhunen'
+		},
+		{
+			path: '/projects',
+			expectedLd: '"@type":"CollectionPage"',
+			expectedTitle: 'Projects — Konsta Janhunen',
+			expectedH1: null
+		},
+		{
+			path: '/stack',
+			expectedLd: '"@type":"WebPage"',
+			expectedTitle: 'Tech Stack — Konsta Janhunen',
+			expectedH1: /Tools I reach for/i
+		},
+		{
+			path: '/contact',
+			expectedLd: '"@type":"ContactPage"',
+			expectedTitle: 'Message — Konsta Janhunen',
+			expectedH1: /Reach me directly/i
+		},
+		{
+			path: '/privacy',
+			expectedLd: '"@type":"WebPage"',
+			expectedTitle: 'Privacy Notice — Konsta Janhunen',
+			expectedH1: 'Privacy Notice'
+		},
+		{
+			path: '/licenses',
+			expectedLd: '"@type":"WebPage"',
+			expectedTitle: 'Open-Source Licenses — Konsta Janhunen',
+			expectedH1: 'Open-Source Licenses'
+		}
 	];
 
 	for (const r of routes) {
 		await page.goto(r.path);
 		await expect(page.locator('head title')).toHaveCount(1);
+		await expect(page).toHaveTitle(r.expectedTitle);
 		await expect(page.locator('meta[name="description"]')).toHaveCount(1);
-		await expect(page.locator('h1')).toHaveCount(1);
-		await expect(page.locator('h1')).toHaveText(r.expectedH1);
+		if (r.expectedH1 === null) {
+			await expect(page.locator('h1')).toHaveCount(0);
+		} else {
+			await expect(page.locator('h1')).toHaveCount(1);
+			await expect(page.locator('h1')).toHaveText(r.expectedH1);
+		}
 
 		const desc = await page.locator('meta[name="description"]').getAttribute('content');
 		expect(desc).toBeTruthy();
@@ -652,7 +687,7 @@ test('CMS section visibility toggles hide links, return 404 on disabled routes/A
 	await page.goto('/');
 	const nav = page.locator('.left-anchor nav');
 	await expect(nav.getByRole('link', { name: /Overview/i })).toBeVisible();
-	await expect(nav.getByRole('link', { name: /Message/i })).toBeVisible();
+	await expect(nav.getByRole('link', { name: /Message me/i })).toBeVisible();
 	await expect(nav.getByRole('link', { name: /Projects/i })).toHaveCount(0);
 	await expect(nav.getByRole('link', { name: /Tech Stack/i })).toHaveCount(0);
 	await expect(page.locator('.quick-jump a[href="/projects"]')).toHaveCount(0);
@@ -670,7 +705,7 @@ test('CMS section visibility toggles hide links, return 404 on disabled routes/A
 
 	await page.goto('/fi');
 	await expect(nav.getByRole('link', { name: /Yleiskatsaus/i })).toBeVisible();
-	await expect(nav.getByRole('link', { name: /Viesti/i })).toBeVisible();
+	await expect(nav.getByRole('link', { name: /Lähetä viesti/i })).toBeVisible();
 	await expect(nav.getByRole('link', { name: /Projektit/i })).toHaveCount(0);
 	await expect(nav.getByRole('link', { name: /Teknologiat/i })).toHaveCount(0);
 
@@ -1138,11 +1173,11 @@ test('left-pane navigation shows fresh CMS edits immediately without stale cache
 	// Warm client-side __data.json requests across sections in the same browser context
 	await publicPage.goto('/');
 	const leftNav = publicPage.locator('.left-anchor');
-	await leftNav.getByRole('link', { name: /Projects & Images/i }).click();
+	await leftNav.getByRole('link', { name: /Projects/i }).click();
 	await expect(publicPage).toHaveURL(/\/projects$/);
 	await leftNav.getByRole('link', { name: /Overview/i }).click();
 	await expect(publicPage).toHaveURL(/\/$/);
-	await leftNav.getByRole('link', { name: /Projects & Images/i }).click();
+	await leftNav.getByRole('link', { name: /Projects/i }).click();
 	await expect(publicPage).toHaveURL(/\/projects$/);
 
 	// Sign in and edit the lead statement in /admin

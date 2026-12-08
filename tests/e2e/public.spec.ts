@@ -18,23 +18,54 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 		/\/fi$/
 	);
 
+	// Verify EN left-panel chapter titles, subtitles, and CodeXmlIcon on Projects
+	const enOverviewLink = page.locator('.left-anchor a[href="/"].chapter-card');
+	await expect(enOverviewLink.locator('.chapter-title')).toHaveText('Overview');
+	await expect(enOverviewLink.locator('.chapter-hint')).toHaveText('About my approach');
+
+	const enProjectsLink = page.locator('.left-anchor a[href="/projects"].chapter-card');
+	await expect(enProjectsLink.locator('.chapter-title')).toHaveText('Projects');
+	await expect(enProjectsLink.locator('.chapter-hint')).toHaveText('Selected work of mine');
+	await expect(enProjectsLink.locator('.chapter-icon svg path')).toHaveAttribute(
+		'd',
+		'M15 4L9 20m-3-4s-4-2.946-4-4s4-4 4-4m12 0s4 2.946 4 4s-4 4-4 4'
+	);
+
+	const enContactLink = page.locator('.left-anchor a[href="/contact"].chapter-card');
+	await expect(enContactLink.locator('.chapter-title')).toHaveText('Message me');
+	await expect(enContactLink.locator('.chapter-hint')).toHaveText('Send a private message');
+	await expect(page.locator('.quick-jump a[href="/projects"]')).toContainText('Explore Projects');
+
 	// Navigate via integrated left-panel chapter selectors
-	await page
-		.locator('.left-anchor')
-		.getByRole('link', { name: /Projects & Images/i })
-		.click();
+	await enProjectsLink.click();
 	await expect(page).toHaveURL(/\/projects$/);
+	await expect(page).toHaveTitle('Projects — Konsta Janhunen');
+	await expect(page.locator('main h1')).toHaveCount(0);
 	await expect(page.getByRole('heading', { name: 'Sanakenno' })).toBeVisible();
 
 	await page.getByRole('link', { name: /Tech Stack/i }).click();
 	await expect(page).toHaveURL(/\/stack$/);
 	await expect(page.getByText('SvelteKit & React')).toBeVisible();
 
-	// Bilingual switch to Finnish preserves current section
+	// Bilingual switch to Finnish preserves current section and updates left-panel chapter copy
 	await page.getByRole('link', { name: /Switch to Finnish/i }).click();
 	await expect(page).toHaveURL(/\/fi\/stack$/);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'fi');
 	await expect(page.getByRole('heading', { name: /Työkalut joihin luotan/i })).toBeVisible();
+
+	const fiOverviewLink = page.locator('.left-anchor a[href="/fi"].chapter-card');
+	await expect(fiOverviewLink.locator('.chapter-title')).toHaveText('Yleiskatsaus');
+	await expect(fiOverviewLink.locator('.chapter-hint')).toHaveText('Lyhyesti työtavoistani');
+
+	const fiProjectsLink = page.locator('.left-anchor a[href="/fi/projects"].chapter-card');
+	await expect(fiProjectsLink.locator('.chapter-title')).toHaveText('Projektit');
+	await expect(fiProjectsLink.locator('.chapter-hint')).toHaveText(
+		'Esittelyssä valikoituja töitäni'
+	);
+
+	const fiContactLink = page.locator('.left-anchor a[href="/fi/contact"].chapter-card');
+	await expect(fiContactLink.locator('.chapter-title')).toHaveText('Lähetä viesti');
+	await expect(fiContactLink.locator('.chapter-hint')).toHaveText('Ota yhteyttä yksityisesti');
 
 	// Theme light switch updates <meta name="color-scheme">
 	const metaBefore = await page.locator('meta[name="color-scheme"]').getAttribute('content');
@@ -44,8 +75,12 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	expect(metaAfter).not.toBe(metaBefore);
 
 	// Contact form submits cleanly via headless ALTCHA + server action and blocks password-manager login prompts
-	await page.getByRole('link', { name: /Viesti/i }).click();
+	await fiContactLink.click();
 	await expect(page).toHaveURL(/\/fi\/contact$/);
+	await expect(page).toHaveTitle('Viesti — Konsta Janhunen');
+	await expect(page.locator('main .privacy-note')).toContainText(
+		'Viestit ovat yksityisiä ja vain minä voin lukea ne.'
+	);
 	await expect(page.getByText('hello@erez.ac').first()).toBeVisible();
 	await expect(page.locator('main')).not.toContainText('hello@erez.ac');
 	await expect(page.locator('#msg-hint')).toHaveText('Enintään 500 merkkiä.');
@@ -437,8 +472,11 @@ test('privacy notice and open-source licenses pages work bilingually and link fr
 	expect(mobilePlacement).toEqual({ below: true });
 	await page.setViewportSize({ width: 1280, height: 800 });
 
-	// Contact right pane links only to Privacy notice (not Licenses)
+	// Contact right pane shows updated privacy text and links only to Privacy notice (not Licenses)
 	await page.goto('/contact');
+	await expect(page.locator('main .privacy-note')).toContainText(
+		'Messages are private and only readable by me.'
+	);
 	const privacyLink = page.locator('main').getByRole('link', { name: 'Privacy notice' });
 	await expect(privacyLink).toHaveAttribute('href', '/privacy');
 	await expect(page.locator('main').getByRole('link', { name: /Licenses/i })).toHaveCount(0);
@@ -520,9 +558,9 @@ test('left-pane section navigation never caches stale __data.json and anchors st
 	});
 
 	const leftNav = page.locator('.left-anchor');
-	await leftNav.getByRole('link', { name: /Projects & Images/i }).click();
+	await leftNav.getByRole('link', { name: /Projects/i }).click();
 	await expect(page).toHaveURL(/\/projects$/);
-	await leftNav.getByRole('link', { name: /Message/i }).click();
+	await leftNav.getByRole('link', { name: /Message me/i }).click();
 	await expect(page).toHaveURL(/\/contact$/);
 	await leftNav.getByRole('link', { name: /Overview/i }).click();
 	await expect(page).toHaveURL(/\/$/);

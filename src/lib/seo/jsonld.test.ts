@@ -107,7 +107,7 @@ describe('JSON-LD builder', () => {
 			route: '/projects',
 			canonicalUrl: 'https://erez.ac/projects',
 			locale: 'en',
-			pageTitle: 'Projects & Visuals — Konsta Janhunen',
+			pageTitle: 'Projects — Konsta Janhunen',
 			pageDescription: 'Selected work.',
 			profile: content.profile,
 			projects: content.projects,

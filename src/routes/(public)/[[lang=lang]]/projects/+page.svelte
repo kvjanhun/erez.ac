@@ -13,9 +13,7 @@ const gallery = $derived(data.content.gallery);
 let activeImage = $state<LightboxImage | null>(null);
 </script>
 
-<section class="stage-stack" aria-labelledby="projects-heading">
-	<h1 id="projects-heading" class="stage-h2">{copy.projects.heading}</h1>
-
+<section class="stage-stack">
 	{#if projects.length === 0}
 		<p class="empty-msg">{copy.projects.empty}</p>
 	{:else}

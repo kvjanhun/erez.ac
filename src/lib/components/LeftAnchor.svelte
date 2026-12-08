@@ -3,9 +3,9 @@ import { browser } from '$app/environment';
 import LightSwitch from '$lib/components/LightSwitch.svelte';
 import { UI_COPY, localePath, pickLocale, stripLocalePrefix, switchLocalePath } from '$lib/i18n/ui';
 import type { Locale, Profile } from '$lib/schemas/content';
+import CodeXmlIcon from '~icons/hugeicons/code-xml';
 import CopyIcon from '~icons/hugeicons/copy-01';
 import GithubIcon from '~icons/hugeicons/github';
-import ImageIcon from '~icons/hugeicons/image-02';
 import LayersIcon from '~icons/hugeicons/layers-01';
 import LinkedinIcon from '~icons/hugeicons/linkedin-01';
 import MoonIcon from '~icons/hugeicons/moon-02';
@@ -57,7 +57,7 @@ const chapters = $derived(
 			active: strippedPath === '/projects' || strippedPath.startsWith('/projects/'),
 			title: copy.tabs.projects.title,
 			hint: copy.tabs.projects.hint,
-			icon: ImageIcon
+			icon: CodeXmlIcon
 		},
 		{
 			key: 'stack',

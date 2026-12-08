@@ -36,17 +36,16 @@ export const UI_COPY = {
 			licenses: 'Licenses'
 		},
 		tabs: {
-			overview: { title: 'Overview', hint: 'Intro & approach' },
-			projects: { title: 'Projects & Images', hint: 'Selected work & gallery' },
+			overview: { title: 'Overview', hint: 'About my approach' },
+			projects: { title: 'Projects', hint: 'Selected work of mine' },
 			stack: { title: 'Tech Stack', hint: 'Tools & architecture notes' },
-			contact: { title: 'Message', hint: 'Send a direct message' }
+			contact: { title: 'Message me', hint: 'Send a private message' }
 		},
 		overview: {
-			ctaProjects: 'Explore Projects & Images',
+			ctaProjects: 'Explore Projects',
 			ctaContact: 'Send a Message'
 		},
 		projects: {
-			heading: 'Selected work & image showcase',
 			expand: 'Expand',
 			galleryHeading: 'Visual Gallery',
 			galleryHint: 'Click any image to inspect',
@@ -73,7 +72,7 @@ export const UI_COPY = {
 			sendFailed: 'Could not send your message right now. Please try again or email directly.',
 			noscriptHint:
 				'JavaScript is required for spam verification on this form. With JavaScript disabled, you can reach me directly by email using the address in the sidebar.',
-			privacySummary: 'Messages are private—readable only by me to reply to you, and never shared.',
+			privacySummary: 'Messages are private and only readable by me.',
 			privacyLink: 'Privacy notice',
 			validation: {
 				nameMax: 'Name must be 80 characters or fewer',
@@ -93,12 +92,12 @@ export const UI_COPY = {
 			privacyLink: 'Read Privacy Notice'
 		},
 		seo: {
-			projectsPrefix: 'Projects & Visuals',
+			projectsPrefix: 'Projects',
 			stackPrefix: 'Tech Stack',
 			contactPrefix: 'Message',
 			privacyPrefix: 'Privacy Notice',
 			licensesPrefix: 'Open-Source Licenses',
-			projectsDescription: 'Selected web applications, integrations, and visual project showcase.',
+			projectsDescription: 'Selected web applications, integrations, and software projects.',
 			projectsFeaturingPrefix: 'Featuring',
 			stackDescription:
 				'Tools, languages, cloud infrastructure, and architecture notes behind the work.',
@@ -131,17 +130,16 @@ export const UI_COPY = {
 			licenses: 'Lisenssit'
 		},
 		tabs: {
-			overview: { title: 'Yleiskatsaus', hint: 'Esittely & työtapa' },
-			projects: { title: 'Projektit & kuvat', hint: 'Valikoidut työt & galleria' },
+			overview: { title: 'Yleiskatsaus', hint: 'Lyhyesti työtavoistani' },
+			projects: { title: 'Projektit', hint: 'Esittelyssä valikoituja töitäni' },
 			stack: { title: 'Teknologiat', hint: 'Työkalut & perustelut' },
-			contact: { title: 'Viesti', hint: 'Lähetä suora viesti' }
+			contact: { title: 'Lähetä viesti', hint: 'Ota yhteyttä yksityisesti' }
 		},
 		overview: {
-			ctaProjects: 'Katso projektit & kuvat',
+			ctaProjects: 'Katso projektit',
 			ctaContact: 'Lähetä viesti'
 		},
 		projects: {
-			heading: 'Valikoidut työt & kuvanäkymä',
 			expand: 'Suurenna',
 			galleryHeading: 'Kuvagalleria',
 			galleryHint: 'Klikkaa kuvaa avataksesi suurennoksen',
@@ -169,8 +167,7 @@ export const UI_COPY = {
 				'Viestin lähetys epäonnistui juuri nyt. Yritä uudelleen tai lähetä sähköpostia suoraan.',
 			noscriptHint:
 				'Lomakkeen roskapostivarmistus vaatii JavaScriptin. Ilman JavaScriptiä voit lähettää sähköpostia suoraan sivupalkin osoitteeseen.',
-			privacySummary:
-				'Viestit ovat yksityisiä — vain minä luen ne vastatakseni sinulle, eikä tietoja jaeta muille.',
+			privacySummary: 'Viestit ovat yksityisiä ja vain minä voin lukea ne.',
 			privacyLink: 'Tietosuojaseloste',
 			validation: {
 				nameMax: 'Nimi saa olla enintään 80 merkkiä pitkä',
@@ -190,12 +187,12 @@ export const UI_COPY = {
 			privacyLink: 'Lue tietosuojaseloste'
 		},
 		seo: {
-			projectsPrefix: 'Projektit & kuvat',
+			projectsPrefix: 'Projektit',
 			stackPrefix: 'Teknologiat',
 			contactPrefix: 'Viesti',
 			privacyPrefix: 'Tietosuojaseloste',
 			licensesPrefix: 'Avoimen lähdekoodin lisenssit',
-			projectsDescription: 'Valikoidut verkkosovellukset, integraatiot ja projektien kuvanäkymä.',
+			projectsDescription: 'Valikoidut verkkosovellukset, integraatiot ja ohjelmistoprojektit.',
 			projectsFeaturingPrefix: 'Mukana',
 			stackDescription:
 				'Työkalut, kielet, pilvi-infrastruktuuri ja arkkitehtuurivalintojen perustelut.',

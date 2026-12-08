@@ -39,7 +39,10 @@ describe('page SEO metadata builder', () => {
 
 		expect(new Set(enMeta.map((m) => m.title)).size).toBe(6);
 		expect(new Set(enMeta.map((m) => m.description)).size).toBe(6);
+		expect(enMeta[1]?.title).toBe('Projects — Konsta Janhunen');
+		expect(enMeta[3]?.title).toBe('Message — Konsta Janhunen');
 		expect(enMeta[1]?.description).toContain('Sanakenno');
+		expect(enMeta[1]?.description).not.toContain('Visuals');
 		expect(enMeta[1]?.description).not.toContain('Secret Draft');
 		expect(enMeta[0]?.ogLocale).toBe('en_US');
 		expect(enMeta[0]?.ogLocaleAlternate).toBe('fi_FI');
@@ -65,6 +68,8 @@ describe('page SEO metadata builder', () => {
 
 		expect(new Set(fiMeta.map((m) => m.title)).size).toBe(6);
 		expect(new Set(fiMeta.map((m) => m.description)).size).toBe(6);
+		expect(fiMeta[1]?.title).toBe('Projektit — Konsta Janhunen');
+		expect(fiMeta[3]?.title).toBe('Viesti — Konsta Janhunen');
 		expect(fiMeta[0]?.ogLocale).toBe('fi_FI');
 		expect(fiMeta[0]?.ogLocaleAlternate).toBe('en_US');
 		expect(fiMeta[1]?.links.canonical).toBe('https://erez.ac/fi/projects');
