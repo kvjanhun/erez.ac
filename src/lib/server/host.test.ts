@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateHostPolicy, extractRequestHostname, getCanonicalHostname } from './host';
+import {
+	evaluateHostPolicy,
+	extractRequestHostname,
+	getCanonicalHostname,
+	resolveClientIp
+} from './host';
 
 describe('canonical host policy', () => {
 	const prodCfg = {
@@ -108,5 +113,22 @@ describe('canonical host policy', () => {
 			redirectStatus: 301,
 			isNonCanonicalHost: true
 		});
+	});
+
+	it('resolves client IP safely when adapter getClientAddress throws on short/missing X-Forwarded-For', () => {
+		expect(resolveClientIp(() => '203.0.113.5', new Headers())).toBe('203.0.113.5');
+		expect(
+			resolveClientIp(
+				() => {
+					throw new Error('XFF_DEPTH is 2, but only found 1 addresses');
+				},
+				new Headers({ 'x-forwarded-for': '198.51.100.1, 203.0.113.9' })
+			)
+		).toBe('203.0.113.9');
+		expect(
+			resolveClientIp(() => {
+				throw new Error('Address header missing');
+			}, new Headers())
+		).toBe('unknown');
 	});
 });

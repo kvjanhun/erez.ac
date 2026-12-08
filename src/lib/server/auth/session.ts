@@ -64,7 +64,7 @@ export function setAdminSessionCookie(cookies: Cookies, email: string): void {
 	const cfg = getConfig();
 	const token = createSessionToken(email, cfg.sessionSecret);
 	cookies.set(SESSION_COOKIE_NAME, token, {
-		path: '/',
+		path: '/admin',
 		httpOnly: true,
 		sameSite: 'lax',
 		secure: cfg.isProd,
@@ -73,6 +73,8 @@ export function setAdminSessionCookie(cookies: Cookies, email: string): void {
 }
 
 export function clearAdminSessionCookie(cookies: Cookies): void {
+	cookies.delete(SESSION_COOKIE_NAME, { path: '/admin' });
+	// Also clear any legacy root-scoped session cookies from earlier deploys
 	cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
 }
 

@@ -7,6 +7,10 @@ import { type Handle, redirect } from '@sveltejs/kit';
 
 const PUBLIC_ADMIN_PATHS = ['/admin/login', '/admin/auth/google', '/admin/auth/callback'];
 
+function isAdminPath(pathname: string): boolean {
+	return pathname === '/admin' || pathname.startsWith('/admin/');
+}
+
 function isPublicAdminPath(pathname: string): boolean {
 	return PUBLIC_ADMIN_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
@@ -27,13 +31,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return new Response(null, { status: hostPolicy.redirectStatus, headers });
 	}
 
-	event.locals.admin = getAdminSessionFromCookies(event.cookies);
-
 	const { pathname } = event.url;
-	if (pathname.startsWith('/admin') && !isPublicAdminPath(pathname)) {
-		if (!event.locals.admin) {
-			throw redirect(303, '/admin/login');
-		}
+	const adminRoute = isAdminPath(pathname);
+	event.locals.admin = adminRoute ? getAdminSessionFromCookies(event.cookies) : null;
+
+	if (adminRoute && !isPublicAdminPath(pathname) && !event.locals.admin) {
+		throw redirect(303, '/admin/login');
 	}
 
 	const section = getSectionForPath(pathname);
@@ -61,18 +64,19 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	response.headers.set('x-content-type-options', 'nosniff');
 	response.headers.set('referrer-policy', 'strict-origin-when-cross-origin');
-	response.headers.set('x-frame-options', 'SAMEORIGIN');
+	response.headers.set('x-frame-options', 'DENY');
+	response.headers.set('cross-origin-opener-policy', 'same-origin-allow-popups');
 	response.headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
 
 	if (cfg.isProd) {
 		response.headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
 	}
 
-	if (cfg.noindexSite || hostPolicy.isNonCanonicalHost || pathname.startsWith('/admin')) {
+	if (cfg.noindexSite || hostPolicy.isNonCanonicalHost || adminRoute) {
 		response.headers.set('x-robots-tag', 'noindex, nofollow');
 	}
 
-	if (pathname.startsWith('/admin')) {
+	if (adminRoute) {
 		response.headers.set('cache-control', 'no-store');
 	} else if (event.isDataRequest) {
 		response.headers.set('cache-control', 'private, no-store');

@@ -1,7 +1,7 @@
 import { env as privateEnv } from '$env/dynamic/private';
 import type { Cookies } from '@sveltejs/kit';
-import { afterEach, describe, expect, it } from 'vitest';
-import { buildGoogleAuthUrl, verifyGoogleCallback } from './google-oauth';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { buildGoogleAuthUrl, resolveOAuthErrorMessage, verifyGoogleCallback } from './google-oauth';
 
 function createMockCookies(): { cookies: Cookies; store: Map<string, string> } {
 	const store = new Map<string, string>();
@@ -50,6 +50,7 @@ describe('Google OAuth PKCE flow (oauth4webapi)', () => {
 	it('rejects callback with missing cookies or mismatched state and clears cookies', async () => {
 		privateEnv.GOOGLE_OAUTH_CLIENT_ID = 'test-client-id';
 		privateEnv.GOOGLE_OAUTH_CLIENT_SECRET = 'test-client-secret';
+		const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const { cookies, store } = createMockCookies();
 
 		await buildGoogleAuthUrl(cookies, 'https://erez-ac.run.app');
@@ -59,7 +60,19 @@ describe('Google OAuth PKCE flow (oauth4webapi)', () => {
 			new URL('https://erez-ac.run.app/admin/auth/callback?code=abc&state=wrong-state')
 		);
 
-		expect(result.ok).toBe(false);
+		expect(result).toEqual({ ok: false, code: 'failed' });
 		expect(store.size).toBe(0);
+		expect(errSpy).toHaveBeenCalledTimes(1);
+		errSpy.mockRestore();
+	});
+
+	it('maps only closed OAuth error codes and rejects arbitrary or prototype-key strings', () => {
+		expect(resolveOAuthErrorMessage('unauthorized')).toContain('not authorized');
+		expect(resolveOAuthErrorMessage('invalid_state')).toContain('Invalid OAuth state');
+		expect(resolveOAuthErrorMessage('Account suspended — visit evil.example')).toBeNull();
+		expect(resolveOAuthErrorMessage('toString')).toBeNull();
+		expect(resolveOAuthErrorMessage('constructor')).toBeNull();
+		expect(resolveOAuthErrorMessage('__proto__')).toBeNull();
+		expect(resolveOAuthErrorMessage(null)).toBeNull();
 	});
 });

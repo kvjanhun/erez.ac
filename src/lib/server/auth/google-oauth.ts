@@ -8,9 +8,31 @@ const OAUTH_VERIFIER_COOKIE = 'erez_oauth_verifier';
 const GOOGLE_AS: oauth.AuthorizationServer = {
 	issuer: 'https://accounts.google.com',
 	authorization_endpoint: 'https://accounts.google.com/o/oauth2/v2/auth',
-	token_endpoint: 'https://oauth2.googleapis.com/token',
-	userinfo_endpoint: 'https://openidconnect.googleapis.com/v1/userinfo'
+	token_endpoint: 'https://oauth2.googleapis.com/token'
 };
+
+export type OAuthErrorCode =
+	| 'invalid_state'
+	| 'not_configured'
+	| 'unverified'
+	| 'unauthorized'
+	| 'failed';
+
+export const OAUTH_ERROR_MESSAGES: Record<OAuthErrorCode, string> = {
+	invalid_state: 'Invalid OAuth state. Please try signing in again.',
+	not_configured: 'Google OAuth credentials are not configured.',
+	unverified: 'Google account email is not verified.',
+	unauthorized: 'This Google account is not authorized to administer erez.ac.',
+	failed: 'Failed to verify Google OAuth sign-in. Please try again.'
+};
+
+export function resolveOAuthErrorMessage(code: string | null): string | null {
+	if (!code) return null;
+	if (Object.hasOwn(OAUTH_ERROR_MESSAGES, code)) {
+		return OAUTH_ERROR_MESSAGES[code as OAuthErrorCode];
+	}
+	return null;
+}
 
 export function isGoogleOAuthConfigured(): boolean {
 	const cfg = getConfig();
@@ -53,7 +75,7 @@ export async function verifyGoogleCallback(
 	cookies: Cookies,
 	origin: string,
 	callbackUrl: URL
-): Promise<{ ok: true; email: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; email: string } | { ok: false; code: OAuthErrorCode }> {
 	const cfg = getConfig();
 	const storedState = cookies.get(OAUTH_STATE_COOKIE);
 	const verifier = cookies.get(OAUTH_VERIFIER_COOKIE);
@@ -62,10 +84,10 @@ export async function verifyGoogleCallback(
 	cookies.delete(OAUTH_VERIFIER_COOKIE, { path: '/admin/auth' });
 
 	if (!storedState || !verifier) {
-		return { ok: false, error: 'Invalid OAuth state. Please try signing in again.' };
+		return { ok: false, code: 'invalid_state' };
 	}
 	if (!cfg.googleClientId || !cfg.googleClientSecret) {
-		return { ok: false, error: 'Google OAuth credentials are not configured.' };
+		return { ok: false, code: 'not_configured' };
 	}
 
 	const client: oauth.Client = { client_id: cfg.googleClientId };
@@ -80,28 +102,29 @@ export async function verifyGoogleCallback(
 			clientAuth,
 			params,
 			redirectUri,
-			verifier
+			verifier,
+			{ signal: AbortSignal.timeout(5000) }
 		);
 		const tokenResult = await oauth.processAuthorizationCodeResponse(GOOGLE_AS, client, tokenResp);
 		const claims = oauth.getValidatedIdTokenClaims(tokenResult);
+		if (!claims) {
+			console.error('[auth:google-oauth] missing validated ID token claims');
+			return { ok: false, code: 'failed' };
+		}
 
-		const userResp = await oauth.userInfoRequest(GOOGLE_AS, client, tokenResult.access_token);
-		const userInfo = await oauth.processUserInfoResponse(
-			GOOGLE_AS,
-			client,
-			claims?.sub ?? oauth.skipSubjectCheck,
-			userResp
-		);
-
-		const email = typeof userInfo.email === 'string' ? userInfo.email.trim().toLowerCase() : '';
-		if (!email || userInfo.email_verified !== true) {
-			return { ok: false, error: 'Google account email is not verified.' };
+		const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : '';
+		if (!email || claims.email_verified !== true) {
+			return { ok: false, code: 'unverified' };
 		}
 		if (email !== cfg.adminEmail) {
-			return { ok: false, error: 'This Google account is not authorized to administer erez.ac.' };
+			return { ok: false, code: 'unauthorized' };
 		}
 		return { ok: true, email };
-	} catch {
-		return { ok: false, error: 'Failed to verify Google OAuth sign-in. Please try again.' };
+	} catch (err) {
+		console.error(
+			'[auth:google-oauth] callback verification failed:',
+			err instanceof Error ? err.message : 'Unknown error'
+		);
+		return { ok: false, code: 'failed' };
 	}
 }

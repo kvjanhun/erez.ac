@@ -123,6 +123,10 @@ describe('hooks.server handle canonical host guard', () => {
 
 		expect(canonicalResp.status).toBe(200);
 		expect(canonicalResp.headers.get('x-robots-tag')).toBeNull();
+		expect(canonicalResp.headers.get('x-frame-options')).toBe('DENY');
+		expect(canonicalResp.headers.get('cross-origin-opener-policy')).toBe(
+			'same-origin-allow-popups'
+		);
 	});
 
 	it('forces private, no-store cache-control on SvelteKit __data.json requests', async () => {

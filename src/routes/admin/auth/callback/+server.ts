@@ -10,7 +10,7 @@ export const GET: RequestHandler = async ({ cookies, url }) => {
 
 	const result = await verifyGoogleCallback(cookies, origin, url);
 	if (!result.ok) {
-		throw redirect(303, `/admin/login?error=${encodeURIComponent(result.error)}`);
+		throw redirect(303, `/admin/login?error=${encodeURIComponent(result.code)}`);
 	}
 
 	setAdminSessionCookie(cookies, result.email);

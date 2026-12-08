@@ -89,8 +89,8 @@ jobs:
             SITE_URL="${PUBLIC_SITE_URL%/}"
             ENV_VARS="${ENV_VARS},ORIGIN=${SITE_URL},PUBLIC_SITE_URL=${SITE_URL}"
           else
-            # Pre-domain bootstrap: derive https://*.run.app origin dynamically from Cloud Run proxy headers
-            ENV_VARS="${ENV_VARS},PROTOCOL_HEADER=x-forwarded-proto,HOST_HEADER=x-forwarded-host"
+            # Pre-domain bootstrap: derive https://*.run.app origin from Cloud Run validated Host + X-Forwarded-Proto
+            ENV_VARS="${ENV_VARS},PROTOCOL_HEADER=x-forwarded-proto"
           fi
 
           if [ "$NOINDEX_SITE" = "true" ]; then
@@ -132,7 +132,7 @@ jobs:
             --allow-unauthenticated
             --port=8080
             --min-instances=0
-            --max-instances=3
+            --max-instances=1
             --cpu=1
             --memory=512Mi
             ${{ env.CLOUDRUN_SA_FLAG }}

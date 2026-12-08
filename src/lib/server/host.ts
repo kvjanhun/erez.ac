@@ -81,3 +81,29 @@ export function evaluateHostPolicy(
 		isNonCanonicalHost: true
 	};
 }
+
+/**
+ * Safely resolves the caller's IP address for rate limiting without letting an
+ * `XFF_DEPTH` / missing-header mismatch (e.g. direct `*.run.app` hit when
+ * `XFF_DEPTH=2` is set for an upstream CDN) crash public endpoints with 500.
+ */
+export function resolveClientIp(getClientAddress: () => string, headers: Headers): string {
+	try {
+		const ip = getClientAddress().trim();
+		if (ip) return ip;
+	} catch {
+		// Fall back to rightmost X-Forwarded-For entry appended by Google Frontend
+	}
+
+	const xff = headers.get('x-forwarded-for');
+	if (xff) {
+		const parts = xff
+			.split(',')
+			.map((part) => part.trim())
+			.filter(Boolean);
+		const rightmost = parts.at(-1);
+		if (rightmost) return rightmost;
+	}
+
+	return 'unknown';
+}

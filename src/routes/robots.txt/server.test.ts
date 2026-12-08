@@ -41,6 +41,7 @@ describe('/robots.txt route', () => {
 		expect(text).toContain('Disallow: /admin');
 		expect(text).toContain('Disallow: /api/');
 		expect(text).toContain('Sitemap: https://erez-ac-demo.europe-north1.run.app/sitemap.xml');
+		expect(resp.headers.get('vary')).toBe('Host');
 	});
 
 	it('blocks all crawlers when NOINDEX_SITE=true', async () => {

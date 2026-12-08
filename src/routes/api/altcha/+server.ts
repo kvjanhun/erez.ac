@@ -1,4 +1,5 @@
 import { getCachedSiteContent } from '$lib/server/content/repository';
+import { resolveClientIp } from '$lib/server/host';
 import { createAltchaChallenge } from '$lib/server/messaging/altcha';
 import { consumeAltchaChallengeLimit } from '$lib/server/messaging/rate-limit';
 import { json } from '@sveltejs/kit';
@@ -23,7 +24,7 @@ export const GET: RequestHandler = async ({ request, getClientAddress }) => {
 		return json({ error: 'Cross-site requests are not allowed.' }, { status: 403 });
 	}
 
-	const limit = consumeAltchaChallengeLimit(getClientAddress());
+	const limit = consumeAltchaChallengeLimit(resolveClientIp(getClientAddress, request.headers));
 	if (!limit.allowed) {
 		return json(
 			{ error: 'Too many verification requests. Please try again shortly.' },

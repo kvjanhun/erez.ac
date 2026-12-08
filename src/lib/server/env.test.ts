@@ -45,4 +45,18 @@ describe('server env configuration & site URL resolution', () => {
 		privateEnv.NOINDEX_SITE = 'true';
 		expect(getConfig().noindexSite).toBe(true);
 	});
+
+	it('trims SESSION_SECRET and falls back in dev when empty or whitespace', () => {
+		const origSecret = privateEnv.SESSION_SECRET;
+		try {
+			privateEnv.SESSION_SECRET = '   ';
+			expect(getConfig().sessionSecret).toBe('dev-only-insecure-session-secret-change-in-prod-32');
+
+			privateEnv.SESSION_SECRET = '  real-secret-value-at-least-16-bytes  ';
+			expect(getConfig().sessionSecret).toBe('real-secret-value-at-least-16-bytes');
+		} finally {
+			if (origSecret === undefined) Reflect.deleteProperty(privateEnv, 'SESSION_SECRET');
+			else privateEnv.SESSION_SECRET = origSecret;
+		}
+	});
 });

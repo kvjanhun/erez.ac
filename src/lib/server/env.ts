@@ -35,9 +35,9 @@ export function getConfig(): AppConfig {
 	const mediaDriver = privateEnv.MEDIA_DRIVER === 'gcs' ? 'gcs' : 'local';
 	const hasConfiguredSiteUrl = Boolean(publicEnv.PUBLIC_SITE_URL?.trim());
 
+	const configuredSecret = privateEnv.SESSION_SECRET?.trim();
 	const sessionSecret =
-		privateEnv.SESSION_SECRET ??
-		(isProd ? '' : 'dev-only-insecure-session-secret-change-in-prod-32');
+		configuredSecret || (isProd ? '' : 'dev-only-insecure-session-secret-change-in-prod-32');
 
 	return {
 		siteUrl: resolveSiteUrl(),

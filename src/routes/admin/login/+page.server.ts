@@ -1,4 +1,4 @@
-import { isGoogleOAuthConfigured } from '$lib/server/auth/google-oauth';
+import { isGoogleOAuthConfigured, resolveOAuthErrorMessage } from '$lib/server/auth/google-oauth';
 import { setAdminSessionCookie } from '$lib/server/auth/session';
 import { getConfig } from '$lib/server/env';
 import { fail, redirect } from '@sveltejs/kit';
@@ -12,7 +12,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 	return {
 		oauthReady: isGoogleOAuthConfigured(),
 		devBypassEnabled: cfg.devAuthBypass,
-		errorMessage: url.searchParams.get('error')
+		errorMessage: resolveOAuthErrorMessage(url.searchParams.get('error'))
 	};
 };
 
