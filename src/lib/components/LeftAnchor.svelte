@@ -24,6 +24,7 @@ const { profile, locale, pathname }: Props = $props();
 
 const copy = $derived(UI_COPY[locale]);
 const publicEmail = $derived(pickLocale(profile.email, locale));
+const domainParts = $derived(profile.domain.split('.'));
 const targetLocale: Locale = $derived(locale === 'en' ? 'fi' : 'en');
 const langHref = $derived(switchLocalePath(pathname, targetLocale));
 
@@ -190,7 +191,9 @@ async function copyEmail() {
 <aside class="left-anchor">
 	<div class="anchor-top-stack">
 		<div class="slab-top">
-			<a href={localePath('/', locale)} class="domain-tag">{profile.domain}</a>
+			<a href={localePath('/', locale)} class="domain-tag"
+				>{#each domainParts as part, i (i)}{#if i > 0}<span class="domain-dot">.</span>{/if}{part}{/each}</a
+			>
 
 			<div class="top-controls">
 				<LightSwitch
@@ -334,6 +337,10 @@ async function copyEmail() {
 		font-weight: 500;
 		letter-spacing: -0.01em;
 		text-decoration: none;
+	}
+
+	.domain-dot {
+		color: var(--accent);
 	}
 
 	.top-controls {

@@ -18,6 +18,27 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 		/\/fi$/
 	);
 
+	// Domain link keeps full text and colors the dot with the bright accent token
+	const domainTag = page.locator('.left-anchor .domain-tag');
+	await expect(domainTag).toHaveText('erez.ac');
+	const domainDot = domainTag.locator('.domain-dot');
+	await expect(domainDot).toHaveText('.');
+	const dotColors = await domainDot.evaluate((el) => {
+		const parent = el.parentElement;
+		const probe = document.createElement('span');
+		probe.style.color = 'var(--accent)';
+		document.body.appendChild(probe);
+		const accentColor = getComputedStyle(probe).color;
+		probe.remove();
+		return {
+			dotColor: getComputedStyle(el).color,
+			parentColor: parent ? getComputedStyle(parent).color : '',
+			accentColor
+		};
+	});
+	expect(dotColors.dotColor).toBe(dotColors.accentColor);
+	expect(dotColors.dotColor).not.toBe(dotColors.parentColor);
+
 	// Verify EN left-panel chapter titles, subtitles, and CodeXmlIcon on Projects
 	const enOverviewLink = page.locator('.left-anchor a[href="/"].chapter-card');
 	await expect(enOverviewLink.locator('.chapter-title')).toHaveText('Overview');
