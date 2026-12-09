@@ -27,6 +27,7 @@ describe('page SEO metadata builder', () => {
 			urlLabel: 'secret.example.com',
 			summary: { en: 'Draft', fi: 'Luonnos' },
 			images: [],
+			stack: [],
 			sortOrder: 1,
 			published: false,
 			updatedAt: '2026-12-06T20:00:00.000Z'

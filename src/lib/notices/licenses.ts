@@ -44,6 +44,12 @@ export const LICENSE_DOCUMENTS: readonly LicenseDocument[] = [
 		name: 'Apache License 2.0',
 		spdxUrl: 'https://spdx.org/licenses/Apache-2.0.html',
 		text: LICENSE_TEXTS['Apache-2.0']
+	},
+	{
+		id: 'CC0-1.0',
+		name: 'Creative Commons CC0 1.0 Universal',
+		spdxUrl: 'https://spdx.org/licenses/CC0-1.0.html',
+		text: LICENSE_TEXTS['CC0-1.0']
 	}
 ];
 
@@ -89,7 +95,31 @@ export const OPEN_SOURCE_GROUPS: readonly OpenSourceGroup[] = [
 				license: 'MIT',
 				copyright: 'Copyright (c) Hugeicons',
 				url: 'https://icon-sets.iconify.design/hugeicons/',
-				role: { en: 'Interface & brand icons', fi: 'Käyttöliittymä- ja brändi-ikonit' }
+				role: { en: 'Interface icons', fi: 'Käyttöliittymäikonit' }
+			},
+			{
+				name: 'Simple Icons',
+				packageName: '@iconify-json/simple-icons',
+				license: 'CC0-1.0',
+				copyright: 'Simple Icons Collaborators (CC0 1.0)',
+				url: 'https://simpleicons.org',
+				role: { en: 'Monochrome brand marks', fi: 'Yksivärisiä brändimerkkejä' }
+			},
+			{
+				name: 'SVG Logos',
+				packageName: '@iconify-json/logos',
+				license: 'CC0-1.0',
+				copyright: 'Gil Barbara (CC0 1.0)',
+				url: 'https://github.com/gilbarbara/logos',
+				role: { en: 'Full-colour brand logos', fi: 'Värilliset brändilogot' }
+			},
+			{
+				name: 'Devicon',
+				packageName: '@iconify-json/devicon',
+				license: 'MIT',
+				copyright: 'Copyright (c) 2015 konpa',
+				url: 'https://devicon.dev',
+				role: { en: 'Technology logos', fi: 'Teknologialogot' }
 			}
 		]
 	},

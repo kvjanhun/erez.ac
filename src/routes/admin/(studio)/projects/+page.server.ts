@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { projectSchema, slugIdSchema } from '$lib/schemas/content';
-import { projectFormSchema, projectImageMetadataSchema } from '$lib/schemas/forms';
+import {
+	parseTechStackFields,
+	projectFormSchema,
+	projectImageMetadataSchema
+} from '$lib/schemas/forms';
 import { requireAdmin } from '$lib/server/auth/session';
 import { getAdminRequestSite } from '$lib/server/content/admin-request';
 import {
@@ -10,6 +14,7 @@ import {
 } from '$lib/server/content/repository';
 import { deleteImageAsset, uploadImageAsset } from '$lib/server/media/uploader';
 import { notifySearchEngines } from '$lib/server/seo/indexnow';
+import { isKnownTechIcon, listTechIcons } from '$lib/server/tech-icons';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -24,14 +29,22 @@ function parseProjectForm(fd: FormData) {
 		summaryEn: String(fd.get('summaryEn') ?? ''),
 		summaryFi: String(fd.get('summaryFi') ?? ''),
 		sortOrder: fd.get('sortOrder') ?? 0,
+		stack: parseTechStackFields(fd),
 		published: fd.get('published') === 'on' || fd.get('published') === 'true'
 	});
+}
+
+async function findUnknownTech(stack: { icon: string }[]): Promise<string | undefined> {
+	for (const { icon } of stack) {
+		if (!(await isKnownTechIcon(icon))) return icon;
+	}
+	return undefined;
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAdmin(locals);
 	const { projects } = await getAdminRequestSite(locals);
-	return { projects };
+	return { projects, techCatalog: await listTechIcons() };
 };
 
 export const actions: Actions = {
@@ -68,6 +81,7 @@ export const actions: Actions = {
 			urlLabel: parsed.data.urlLabel,
 			summary: { en: parsed.data.summaryEn, fi: parsed.data.summaryFi },
 			images: [],
+			stack: parsed.data.stack,
 			sortOrder: fd.has('sortOrder') ? parsed.data.sortOrder : nextSortOrder,
 			published: parsed.data.published,
 			updatedAt: new Date().toISOString()
@@ -98,6 +112,14 @@ export const actions: Actions = {
 		}
 
 		const id = parsed.data.id;
+		const unknownTech = await findUnknownTech(parsed.data.stack);
+		if (unknownTech) {
+			return fail(400, {
+				error: `Unknown technology icon "${unknownTech}".`,
+				projectId: id,
+				fieldErrors: {}
+			});
+		}
 		const site = await getFreshSiteContent();
 		const existing = site.projects.find((p) => p.id === id);
 		if (!existing) {
@@ -111,6 +133,7 @@ export const actions: Actions = {
 			urlLabel: parsed.data.urlLabel,
 			summary: { en: parsed.data.summaryEn, fi: parsed.data.summaryFi },
 			images: existing.images,
+			stack: parsed.data.stack,
 			sortOrder: parsed.data.sortOrder,
 			published: parsed.data.published,
 			updatedAt: new Date().toISOString()

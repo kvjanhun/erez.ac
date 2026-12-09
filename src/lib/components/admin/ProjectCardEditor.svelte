@@ -3,6 +3,7 @@ import { enhance } from '$app/forms';
 import type { Project } from '$lib/schemas/content';
 import TrashIcon from '~icons/hugeicons/delete-02';
 import ProjectImageEditor from './ProjectImageEditor.svelte';
+import TechStackEditor from './TechStackEditor.svelte';
 import {
 	type AdminFeedback,
 	type ConfirmEnhance,
@@ -11,11 +12,12 @@ import {
 
 interface Props {
 	project: Project;
+	techCatalog: { key: string; label: string }[];
 	confirmAction: ConfirmEnhance;
 	onFeedback: (fb: AdminFeedback | null) => void;
 }
 
-const { project, confirmAction, onFeedback }: Props = $props();
+const { project, techCatalog, confirmAction, onFeedback }: Props = $props();
 
 let title = $derived(project.title);
 let url = $derived(project.url ?? '');
@@ -125,6 +127,8 @@ let fieldErrors = $state<{ title?: string; url?: string }>({});
 				<textarea id={`sum-fi-${project.id}`} name="summaryFi" rows="3" bind:value={summaryFi} required></textarea>
 			</div>
 		</div>
+
+		<TechStackEditor idPrefix={project.id} catalog={techCatalog} stack={project.stack} />
 
 		<div class="btn-row">
 			<button type="submit" class="btn-solid" disabled={saving} aria-busy={saving}>

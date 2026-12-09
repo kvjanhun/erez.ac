@@ -11,7 +11,7 @@ pnpm dev
 ```
 
 - Public site (EN / FI): `http://localhost:5180` and `http://localhost:5180/fi` (including `/privacy` and `/licenses` notice pages)
-- Admin Studio & Messages Inbox: `http://localhost:5180/admin` and `http://localhost:5180/admin/messages` (uses `DEV_AUTH_BYPASS=true` locally when set in `.env`; strictly disabled in production). Public visibility for Projects & Images, Tech Stack, and Message can be toggled in `/admin` (and `/contact` directly in `/admin/messages`); disabled paths return `404` and are removed from navigation and `/sitemap.xml`.
+- Admin Studio & Messages Inbox: `http://localhost:5180/admin` and `http://localhost:5180/admin/messages` (uses `DEV_AUTH_BYPASS=true` locally when set in `.env`; strictly disabled in production). Public visibility for Projects & Images, Tech Stack, and Message can be toggled in `/admin` (and `/contact` directly in `/admin/messages`); disabled paths return `404` and are removed from navigation and `/sitemap.xml`. Project cards can show a tech stack: pick any SVG Logos or Simple Icons logo (searchable) per project in `/admin/projects`; names are editable and appear as instant hover tooltips.
 - Dynamic SEO & verification endpoints: `/sitemap.xml`, `/robots.txt`, `/health`, `/api/altcha`
 
 ### Optional: Local Firestore Emulator

@@ -49,7 +49,8 @@ export const UI_COPY = {
 			expand: 'Expand',
 			galleryHeading: 'Visual Gallery',
 			galleryHint: 'Click any image to inspect',
-			empty: 'No published projects yet.'
+			empty: 'No published projects yet.',
+			stackLabel: 'Built with'
 		},
 		stack: {
 			heading: 'Tools I reach for—and why'
@@ -143,7 +144,8 @@ export const UI_COPY = {
 			expand: 'Suurenna',
 			galleryHeading: 'Kuvagalleria',
 			galleryHint: 'Klikkaa kuvaa avataksesi suurennoksen',
-			empty: 'Ei julkaistuja projekteja vielä.'
+			empty: 'Ei julkaistuja projekteja vielä.',
+			stackLabel: 'Toteutettu näillä'
 		},
 		stack: {
 			heading: 'Työkalut joihin luotan — ja miksi'

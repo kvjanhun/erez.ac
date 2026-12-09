@@ -104,6 +104,21 @@ export const projectImageSchema = z.object({
 });
 export type ProjectImage = z.infer<typeof projectImageSchema>;
 
+export const MAX_PROJECT_TECH = 12;
+
+export const techIconKeySchema = z
+	.string()
+	.trim()
+	.min(1)
+	.max(80)
+	.regex(/^(?:(?:logos|simple-icons|devicon):)?[a-z0-9-]+$/, 'Invalid technology icon');
+
+export const projectTechSchema = z.object({
+	icon: techIconKeySchema,
+	name: z.string().trim().min(1, 'Technology name is required').max(60)
+});
+export type ProjectTech = z.infer<typeof projectTechSchema>;
+
 export const projectSchema = z.object({
 	id: slugIdSchema,
 	title: z.string().trim().min(1).max(100),
@@ -111,6 +126,7 @@ export const projectSchema = z.object({
 	urlLabel: z.string().trim().max(80).optional().or(z.literal('')),
 	summary: localizedTextSchema,
 	images: z.array(projectImageSchema).max(6).default([]),
+	stack: z.array(projectTechSchema).max(MAX_PROJECT_TECH).default([]),
 	sortOrder: z.number().int().min(0).default(0),
 	published: z.boolean().default(true),
 	updatedAt: z.string().datetime({ offset: true })

@@ -67,6 +67,7 @@ describe('open-source license attribution catalog', () => {
 		expect(byId.get('OFL-1.1')?.text).toContain('SIL OPEN FONT LICENSE Version 1.1');
 		expect(byId.get('MIT')?.text).toContain('Permission is hereby granted');
 		expect(byId.get('Apache-2.0')?.text).toContain('Apache License');
+		expect(byId.get('CC0-1.0')?.text).toContain('CC0 1.0 Universal');
 	});
 
 	it('attributes every direct runtime dependency, client-shipped asset, and listed transitive package with matching SPDX licenses', () => {

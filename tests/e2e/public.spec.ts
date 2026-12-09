@@ -591,3 +591,78 @@ test('left-pane section navigation never caches stale __data.json and anchors st
 		expect(entry.cacheControl, `expected no-store for ${entry.url}`).toBe('private, no-store');
 	}
 });
+
+test('project tech stack shows instant name tooltips and colours icons on hover', async ({
+	page
+}) => {
+	await page.goto('/projects');
+	const techs = page.locator('.showcase-card .tech-stack .tech');
+	await expect(techs).toHaveCount(4);
+	await expect(page.getByRole('list', { name: 'Built with' })).toBeVisible();
+
+	// Every logo is served as a real image and starts monochrome
+	for (const img of await page.locator('.tech-stack img').all()) {
+		await expect
+			.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
+			.toBeGreaterThan(0);
+	}
+	const firstImg = techs.first().locator('img');
+	await expect(firstImg).toHaveCSS('filter', 'grayscale(1)');
+
+	// Hover reveals the tech name immediately and restores full colour
+	const react = page.getByRole('img', { name: 'React' });
+	await react.hover();
+	const tooltip = await react.evaluate((el) => {
+		const style = getComputedStyle(el, '::after');
+		return { content: style.content, visibility: style.visibility };
+	});
+	expect(tooltip).toEqual({ content: '"React"', visibility: 'visible' });
+	await expect(react.locator('img')).toHaveCSS('filter', 'none');
+
+	// Keyboard focus shows the same tooltip
+	await page.getByRole('img', { name: 'Firebase' }).focus();
+	const focused = await page
+		.getByRole('img', { name: 'Firebase' })
+		.evaluate((el) => getComputedStyle(el, '::after').visibility);
+	expect(focused).toBe('visible');
+
+	// Finnish label
+	await page.goto('/fi/projects');
+	await expect(page.getByRole('list', { name: 'Toteutettu näillä' })).toBeVisible();
+
+	// Unknown icon keys 404 and never render
+	expect((await page.request.get('/tech-icons/react.svg')).headers()['content-type']).toContain(
+		'image/svg+xml'
+	);
+	expect((await page.request.get('/tech-icons/not-a-real-icon.svg')).status()).toBe(404);
+});
+
+test('footer social links swap to full-colour logos on hover', async ({ page }) => {
+	// The seed LinkedIn URL has no profile path (pill hidden), so publish a real-looking one first
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await page.goto('/admin');
+	const original = await page.locator('#linkedinUrl').inputValue();
+	const publish = async (url: string) => {
+		await page.goto('/admin');
+		await page.locator('#linkedinUrl').fill(url);
+		await page.getByRole('button', { name: 'Publish Profile Changes' }).click();
+		await expect(page.getByRole('status').first()).toBeVisible();
+	};
+	await publish('https://www.linkedin.com/in/erezac');
+
+	try {
+		await page.goto('/');
+		const linkedin = page.locator('.social-pill', { hasText: 'LinkedIn' });
+		const mono = linkedin.locator('.brand-mono');
+		const color = linkedin.locator('.brand-color');
+		await expect(mono).toHaveCSS('opacity', '1');
+		await expect(color).toHaveCSS('opacity', '0');
+
+		await linkedin.hover();
+		await expect(mono).toHaveCSS('opacity', '0');
+		await expect(color).toHaveCSS('opacity', '1');
+	} finally {
+		await publish(original);
+	}
+});

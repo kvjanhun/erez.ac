@@ -1,5 +1,6 @@
 <script lang="ts">
 import ImageLightbox, { type LightboxImage } from '$lib/components/ImageLightbox.svelte';
+import TechStack from '$lib/components/TechStack.svelte';
 import { UI_COPY, pickLocale } from '$lib/i18n/ui';
 import ArrowUpRightIcon from '~icons/hugeicons/arrow-up-right-01';
 import MaximizeIcon from '~icons/hugeicons/maximize-01';
@@ -109,6 +110,11 @@ let activeImage = $state<LightboxImage | null>(null);
 						{/if}
 					</div>
 					<p class="project-summary">{pickLocale(project.summary, data.locale)}</p>
+					<TechStack
+						label={copy.projects.stackLabel}
+						items={project.stack}
+						icons={data.techIcons}
+					/>
 				</div>
 			</article>
 		{/each}

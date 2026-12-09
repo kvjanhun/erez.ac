@@ -1205,3 +1205,50 @@ test('left-pane navigation shows fresh CMS edits immediately without stale cache
 		await context.close();
 	}
 });
+
+test('admin can pick tech stack logos from the full catalog and they publish with editable names', async ({
+	page
+}) => {
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await page.goto('/admin/projects');
+	const card = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+	const editor = card.locator('fieldset.tech-editor');
+	await expect(editor.locator('.tech-selected li')).toHaveCount(4);
+
+	// Search the catalog and add Svelte; custom display name is preserved on save
+	await editor.getByLabel('Add technology').fill('svelte');
+	await editor.getByRole('button', { name: 'Svelte', exact: true }).first().click();
+	await expect(editor.locator('.tech-selected li')).toHaveCount(5);
+	await editor.getByLabel(/Display name for .*svelte/i).fill('Svelte 5');
+	await card.getByRole('button', { name: 'Save Project' }).click();
+	await expect(page.getByRole('status')).toContainText(/saved/i);
+
+	await page.goto('/projects');
+	await expect(page.getByRole('img', { name: 'Svelte 5' })).toBeVisible();
+
+	// Unknown icon keys are rejected server-side
+	const bad = await page.request.post('/admin/projects?/saveProject', {
+		headers: { origin: new URL(page.url()).origin },
+		form: {
+			id: 'sanakenno',
+			title: 'Sanakenno',
+			summaryEn: 'EN',
+			summaryFi: 'FI',
+			sortOrder: '0',
+			published: 'on',
+			techIcon: 'notarealicon',
+			techName: 'Nope'
+		}
+	});
+	expect(await bad.text()).toContain('Unknown technology icon');
+
+	// Restore the original four-logo stack
+	await page.goto('/admin/projects');
+	const restoreCard = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+	await restoreCard.getByRole('button', { name: 'Remove Svelte 5' }).click();
+	await restoreCard.getByRole('button', { name: 'Save Project' }).click();
+	await expect(page.getByRole('status')).toContainText(/saved/i);
+	await page.goto('/projects');
+	await expect(page.locator('.tech-stack .tech')).toHaveCount(4);
+});

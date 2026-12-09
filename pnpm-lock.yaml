@@ -42,9 +42,21 @@ importers:
       '@fontsource-variable/sora':
         specifier: ^5.3.1
         version: 5.3.1
+      '@iconify-json/devicon':
+        specifier: ^1.2.89
+        version: 1.2.89
       '@iconify-json/hugeicons':
         specifier: ^1.2.36
         version: 1.2.36
+      '@iconify-json/logos':
+        specifier: ^1.2.21
+        version: 1.2.21
+      '@iconify-json/simple-icons':
+        specifier: ^1.2.106
+        version: 1.2.106
+      '@iconify/utils':
+        specifier: ^3.1.8
+        version: 3.1.8
       '@playwright/test':
         specifier: ^1.52.0
         version: 1.65.2
@@ -352,8 +364,17 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
+  '@iconify-json/devicon@1.2.89':
+    resolution: {integrity: sha512-KxV7lHS5Rd6yEXNhckz+c1TdeqaMFSFMd4c/9VR0Hx3I/8v8bk3AeZEAElPvIlcjs188B/gszIMEpbzXyELzVQ==}
+
   '@iconify-json/hugeicons@1.2.36':
     resolution: {integrity: sha512-AN5LVEmU7X/ynnA+HItRZq+YtFLtbjeFezRI3cPwpAuHerzi5WhwaH7ChoXakJqVLL/CvorDWl9rUFJBSG4nEA==}
+
+  '@iconify-json/logos@1.2.21':
+    resolution: {integrity: sha512-iGTg0qaVfEvrmz7Cml9zDlv8S5wSOjn9Jg4MoTml9o/GKpMDbeF/tgtbPfR7/0UhzMnBfmmiKeyG6hlR3KpaaA==}
+
+  '@iconify-json/simple-icons@1.2.106':
+    resolution: {integrity: sha512-vN9TaRtJC/tF+reZQplrgRjHn3M88End8R0+vX6Oe+eY9j+MkM+PZoLKOe/F3azT3F4mMeYZUCcMzIC66uSrSA==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -1836,7 +1857,19 @@ snapshots:
       protobufjs: 7.6.6
       yargs: 17.7.3
 
+  '@iconify-json/devicon@1.2.89':
+    dependencies:
+      '@iconify/types': 2.0.0
+
   '@iconify-json/hugeicons@1.2.36':
+    dependencies:
+      '@iconify/types': 2.0.0
+
+  '@iconify-json/logos@1.2.21':
+    dependencies:
+      '@iconify/types': 2.0.0
+
+  '@iconify-json/simple-icons@1.2.106':
     dependencies:
       '@iconify/types': 2.0.0
 

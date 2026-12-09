@@ -5,14 +5,15 @@ import { UI_COPY, localePath, pickLocale, stripLocalePrefix, switchLocalePath } 
 import type { Locale, Profile } from '$lib/schemas/content';
 import CodeXmlIcon from '~icons/hugeicons/code-xml';
 import CopyIcon from '~icons/hugeicons/copy-01';
-import GithubIcon from '~icons/hugeicons/github';
 import LayersIcon from '~icons/hugeicons/layers-01';
-import LinkedinIcon from '~icons/hugeicons/linkedin-01';
 import MoonIcon from '~icons/hugeicons/moon-02';
 import SendIcon from '~icons/hugeicons/sent';
 import SunIcon from '~icons/hugeicons/sun-03';
 import CheckIcon from '~icons/hugeicons/tick-02';
 import UserIcon from '~icons/hugeicons/user';
+import LinkedinColorIcon from '~icons/logos/linkedin-icon';
+import GithubMonoIcon from '~icons/simple-icons/github';
+import LinkedinMonoIcon from '~icons/simple-icons/linkedin';
 
 interface Props {
 	profile: Profile;
@@ -257,12 +258,17 @@ async function copyEmail() {
 	<footer class="slab-footer">
 		<div class="social-row">
 			<a class="social-pill" href={profile.githubUrl} target="_blank" rel="me noopener">
-				<GithubIcon width={15} height={15} aria-hidden="true" />
+				<span class="brand-icon" aria-hidden="true">
+					<GithubMonoIcon width={15} height={15} />
+				</span>
 				GitHub
 			</a>
 			{#if hasLinkedinProfile}
 				<a class="social-pill" href={profile.linkedinUrl} target="_blank" rel="me noopener">
-					<LinkedinIcon width={15} height={15} aria-hidden="true" />
+					<span class="brand-icon" aria-hidden="true">
+						<LinkedinMonoIcon width={15} height={15} class="brand-mono" />
+						<LinkedinColorIcon width={15} height={15} class="brand-color" />
+					</span>
 					LinkedIn
 				</a>
 			{/if}
@@ -464,10 +470,43 @@ async function copyEmail() {
 		color: var(--slab-muted);
 		transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 	}
-	.social-pill:hover {
+	.social-pill:hover,
+	.social-pill:focus-visible {
 		color: var(--slab-ink);
 		background: var(--slab-hover);
 		border-color: var(--accent);
+	}
+
+	/* Mono mark by default; full-colour logo on hover/focus. GitHub's brand mark has no colour,
+	   so it only brightens to ink. */
+	.brand-icon {
+		display: inline-grid;
+		place-items: center;
+	}
+
+	.brand-icon > :global(*) {
+		grid-area: 1 / 1;
+		transition: opacity 0.14s ease;
+	}
+
+	.brand-icon :global(.brand-color) {
+		opacity: 0;
+	}
+
+	.social-pill:hover .brand-icon :global(.brand-mono),
+	.social-pill:focus-visible .brand-icon :global(.brand-mono) {
+		opacity: 0;
+	}
+
+	.social-pill:hover .brand-icon :global(.brand-color),
+	.social-pill:focus-visible .brand-icon :global(.brand-color) {
+		opacity: 1;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.brand-icon > :global(*) {
+			transition: none;
+		}
 	}
 
 	.copy-email-btn {

@@ -11,13 +11,53 @@ import {
 import legacyProdV1 from './fixtures/legacy-prod-v1.json';
 import {
 	createContactFormSchema,
+	parseTechStackFields,
 	profileFormSchema,
 	profileToFormData,
+	projectFormSchema,
 	projectImageMetadataSchema,
 	stackGroupFormSchema
 } from './forms';
 
 describe('content & contact Zod schemas', () => {
+	it('validates and de-duplicates project tech stack entries from form fields', () => {
+		const fd = new FormData();
+		fd.append('techIcon', 'react');
+		fd.append('techName', 'React');
+		fd.append('techIcon', 'googlecloud');
+		fd.append('techName', 'Google Cloud');
+		const stack = parseTechStackFields(fd);
+		expect(stack).toEqual([
+			{ icon: 'react', name: 'React' },
+			{ icon: 'googlecloud', name: 'Google Cloud' }
+		]);
+
+		const base = {
+			id: 'demo',
+			title: 'Demo',
+			summaryEn: 'EN',
+			summaryFi: 'FI'
+		};
+		expect(projectFormSchema.safeParse({ ...base, stack }).success).toBe(true);
+		expect(projectFormSchema.safeParse(base).data?.stack).toEqual([]);
+		expect(
+			projectFormSchema.safeParse({ ...base, stack: [...stack, { icon: 'react', name: 'Again' }] })
+				.success
+		).toBe(false);
+		expect(
+			projectFormSchema.safeParse({ ...base, stack: [{ icon: '../etc', name: 'Bad' }] }).success
+		).toBe(false);
+		expect(
+			projectFormSchema.safeParse({ ...base, stack: [{ icon: 'react', name: ' ' }] }).success
+		).toBe(false);
+		expect(
+			projectFormSchema.safeParse({
+				...base,
+				stack: Array.from({ length: 13 }, (_, i) => ({ icon: `tech${i}`, name: `T${i}` }))
+			}).success
+		).toBe(false);
+	});
+
 	it('validates the default seed site content cleanly', () => {
 		const defaults = createDefaultContent();
 		expect(() => siteContentSchema.parse(defaults)).not.toThrow();
@@ -28,6 +68,7 @@ describe('content & contact Zod schemas', () => {
 		expect(parsed.profile.email).toEqual({ en: 'hello@erez.ac', fi: 'hello@erez.ac' });
 		expect(parsed.profile.sections).toEqual({ projects: true, stack: true, contact: true });
 		expect(parsed.projects[0]?.images).toEqual([]);
+		expect(parsed.projects[0]?.stack).toEqual([]);
 		expect(parsed.projects[0]?.published).toBe(true);
 		expect(parsed.projects[0]?.sortOrder).toBe(0);
 		expect(parsed.gallery[0]?.published).toBe(true);

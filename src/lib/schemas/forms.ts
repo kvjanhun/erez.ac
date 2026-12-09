@@ -2,12 +2,14 @@ import { UI_COPY } from '$lib/i18n/ui';
 import { z } from 'zod';
 import {
 	type Locale,
+	MAX_PROJECT_TECH,
 	type Profile,
 	highlightItemSchema,
 	localizedEmailSchema,
 	localizedTextSchema,
 	profileSchema,
 	projectSchema,
+	projectTechSchema,
 	slugIdSchema,
 	stackEntrySchema,
 	stackGroupSchema
@@ -87,10 +89,25 @@ export const projectFormSchema = z.object({
 	urlLabel: projectSchema.shape.urlLabel.default(''),
 	summaryEn: z.string().trim().min(1, 'English summary is required'),
 	summaryFi: z.string().trim().min(1, 'Finnish summary is required'),
+	stack: z
+		.array(projectTechSchema)
+		.max(MAX_PROJECT_TECH, `Add at most ${MAX_PROJECT_TECH} technologies`)
+		.refine(
+			(items) => new Set(items.map((item) => item.icon)).size === items.length,
+			'Each technology can only be added once'
+		)
+		.default([]),
 	sortOrder: z.coerce.number().int().min(0).default(0),
 	published: z.boolean().default(true)
 });
 export type ProjectFormInput = z.infer<typeof projectFormSchema>;
+
+/** Zips repeated `techIcon` / `techName` form fields into project stack entries. */
+export function parseTechStackFields(fd: FormData): { icon: string; name: string }[] {
+	const icons = fd.getAll('techIcon').map(String);
+	const names = fd.getAll('techName').map(String);
+	return icons.map((icon, i) => ({ icon, name: names[i] ?? '' }));
+}
 
 export const projectImageMetadataSchema = z.object({
 	projectId: projectSchema.shape.id,

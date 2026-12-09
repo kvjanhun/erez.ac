@@ -69,6 +69,12 @@ export function createDefaultContent(): SiteContent {
 					fi: 'Itsenäinen päivittäinen suomenkielinen sanapeli mobiiliin ja työpöydälle — pilvisynkronoiduilla tilastoilla, arkistolla ja omilla ylläpitotyökaluilla.'
 				},
 				images: [],
+				stack: [
+					{ icon: 'logos:typescript-icon', name: 'TypeScript' },
+					{ icon: 'logos:react', name: 'React' },
+					{ icon: 'logos:firebase-icon', name: 'Firebase' },
+					{ icon: 'logos:google-cloud', name: 'Google Cloud' }
+				],
 				sortOrder: 0,
 				published: true,
 				updatedAt: INITIAL_TIMESTAMP

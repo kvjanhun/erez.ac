@@ -65,6 +65,7 @@ const errorText = $derived(
 	{#each data.projects as project (project.id)}
 		<ProjectCardEditor
 			{project}
+			techCatalog={data.techCatalog}
 			confirmAction={confirm.enhance}
 			onFeedback={(fb) => (feedback = fb)}
 		/>

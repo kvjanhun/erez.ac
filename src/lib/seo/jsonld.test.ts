@@ -85,6 +85,7 @@ describe('JSON-LD builder', () => {
 				urlLabel: '',
 				summary: { en: 'Unlinked published case study', fi: 'Julkaistu projekti ilman linkkiä' },
 				images: [],
+				stack: [],
 				sortOrder: 1,
 				published: true,
 				updatedAt: '2026-12-07T10:00:00.000Z'
@@ -96,6 +97,7 @@ describe('JSON-LD builder', () => {
 				urlLabel: 'secret.example.com',
 				summary: { en: 'Hidden draft', fi: 'Piilotettu luonnos' },
 				images: [],
+				stack: [],
 				sortOrder: 2,
 				published: false,
 				updatedAt: '2026-12-07T11:00:00.000Z'
