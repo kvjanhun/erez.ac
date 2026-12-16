@@ -111,7 +111,7 @@ export const techIconKeySchema = z
 	.trim()
 	.min(1)
 	.max(80)
-	.regex(/^(?:(?:logos|simple-icons|devicon):)?[a-z0-9-]+$/, 'Invalid technology icon');
+	.regex(/^(?:(?:logos|simple-icons|devicon):)?[a-z0-9_-]+$/, 'Invalid technology icon');
 
 export const projectTechSchema = z.object({
 	icon: techIconKeySchema,

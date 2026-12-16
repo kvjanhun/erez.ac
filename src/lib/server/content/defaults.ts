@@ -70,10 +70,10 @@ export function createDefaultContent(): SiteContent {
 				},
 				images: [],
 				stack: [
-					{ icon: 'logos:typescript-icon', name: 'TypeScript' },
-					{ icon: 'logos:react', name: 'React' },
-					{ icon: 'logos:firebase-icon', name: 'Firebase' },
-					{ icon: 'logos:google-cloud', name: 'Google Cloud' }
+					{ icon: 'typescript', name: 'TypeScript' },
+					{ icon: 'react', name: 'React' },
+					{ icon: 'firebase', name: 'Firebase' },
+					{ icon: 'googlecloud', name: 'Google Cloud' }
 				],
 				sortOrder: 0,
 				published: true,

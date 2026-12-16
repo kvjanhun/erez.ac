@@ -3,17 +3,16 @@ import { browser } from '$app/environment';
 import LightSwitch from '$lib/components/LightSwitch.svelte';
 import { UI_COPY, localePath, pickLocale, stripLocalePrefix, switchLocalePath } from '$lib/i18n/ui';
 import type { Locale, Profile } from '$lib/schemas/content';
-import CodeXmlIcon from '~icons/hugeicons/code-xml';
-import CopyIcon from '~icons/hugeicons/copy-01';
-import LayersIcon from '~icons/hugeicons/layers-01';
-import MoonIcon from '~icons/hugeicons/moon-02';
-import SendIcon from '~icons/hugeicons/sent';
-import SunIcon from '~icons/hugeicons/sun-03';
-import CheckIcon from '~icons/hugeicons/tick-02';
-import UserIcon from '~icons/hugeicons/user';
-import LinkedinColorIcon from '~icons/logos/linkedin-icon';
-import GithubMonoIcon from '~icons/simple-icons/github';
-import LinkedinMonoIcon from '~icons/simple-icons/linkedin';
+import GithubIcon from '~icons/hugeicons/github';
+import LinkedinIcon from '~icons/hugeicons/linkedin-01';
+import CheckIcon from '~icons/solar/check-circle-line-duotone';
+import CodeIcon from '~icons/solar/code-bold-duotone';
+import CopyIcon from '~icons/solar/copy-line-duotone';
+import LayersIcon from '~icons/solar/layers-minimalistic-bold-duotone';
+import MoonIcon from '~icons/solar/moon-line-duotone';
+import SendIcon from '~icons/solar/plain-bold-duotone';
+import SunIcon from '~icons/solar/sun-2-line-duotone';
+import UserIcon from '~icons/solar/user-rounded-bold-duotone';
 
 interface Props {
 	profile: Profile;
@@ -59,7 +58,7 @@ const chapters = $derived(
 			active: strippedPath === '/projects' || strippedPath.startsWith('/projects/'),
 			title: copy.tabs.projects.title,
 			hint: copy.tabs.projects.hint,
-			icon: CodeXmlIcon
+			icon: CodeIcon
 		},
 		{
 			key: 'stack',
@@ -244,7 +243,7 @@ async function copyEmail() {
 					aria-current={chapter.active ? 'page' : undefined}
 				>
 					<span class="chapter-icon" aria-hidden="true">
-						<Icon width={18} height={18} />
+						<Icon width={20} height={20} />
 					</span>
 					<span>
 						<span class="chapter-title">{chapter.title}</span>
@@ -258,17 +257,12 @@ async function copyEmail() {
 	<footer class="slab-footer">
 		<div class="social-row">
 			<a class="social-pill" href={profile.githubUrl} target="_blank" rel="me noopener">
-				<span class="brand-icon" aria-hidden="true">
-					<GithubMonoIcon width={15} height={15} />
-				</span>
+				<GithubIcon width={15} height={15} aria-hidden="true" />
 				GitHub
 			</a>
 			{#if hasLinkedinProfile}
 				<a class="social-pill" href={profile.linkedinUrl} target="_blank" rel="me noopener">
-					<span class="brand-icon" aria-hidden="true">
-						<LinkedinMonoIcon width={15} height={15} class="brand-mono" />
-						<LinkedinColorIcon width={15} height={15} class="brand-color" />
-					</span>
+					<LinkedinIcon width={15} height={15} aria-hidden="true" />
 					LinkedIn
 				</a>
 			{/if}
@@ -400,14 +394,11 @@ async function copyEmail() {
 		transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
 	}
 
-	.chapter-card:hover {
+	.chapter-card:hover,
+	.chapter-card:focus-visible {
 		color: var(--slab-ink);
 		background: var(--slab-hover);
 		border-color: var(--accent);
-	}
-
-	.chapter-card:hover:not([aria-current='page']) .chapter-icon {
-		color: var(--slab-ink);
 	}
 
 	.chapter-card[aria-current='page'] {
@@ -417,13 +408,26 @@ async function copyEmail() {
 	}
 
 	.chapter-icon {
-		margin-block-start: 0.1rem;
+		margin-block-start: 0.05rem;
 		color: var(--slab-muted);
 		transition: color 0.14s ease;
 	}
 
+	.chapter-icon :global([opacity]) {
+		transition: fill 0.14s ease, opacity 0.14s ease;
+	}
+
+	.chapter-card:hover .chapter-icon,
+	.chapter-card:focus-visible .chapter-icon,
 	.chapter-card[aria-current='page'] .chapter-icon {
-		color: var(--accent);
+		color: var(--slab-ink);
+	}
+
+	.chapter-card:hover .chapter-icon :global([opacity]),
+	.chapter-card:focus-visible .chapter-icon :global([opacity]),
+	.chapter-card[aria-current='page'] .chapter-icon :global([opacity]) {
+		fill: var(--accent);
+		opacity: 0.92;
 	}
 
 	.chapter-title {
@@ -475,38 +479,6 @@ async function copyEmail() {
 		color: var(--slab-ink);
 		background: var(--slab-hover);
 		border-color: var(--accent);
-	}
-
-	/* Mono mark by default; full-colour logo on hover/focus. GitHub's brand mark has no colour,
-	   so it only brightens to ink. */
-	.brand-icon {
-		display: inline-grid;
-		place-items: center;
-	}
-
-	.brand-icon > :global(*) {
-		grid-area: 1 / 1;
-		transition: opacity 0.14s ease;
-	}
-
-	.brand-icon :global(.brand-color) {
-		opacity: 0;
-	}
-
-	.social-pill:hover .brand-icon :global(.brand-mono),
-	.social-pill:focus-visible .brand-icon :global(.brand-mono) {
-		opacity: 0;
-	}
-
-	.social-pill:hover .brand-icon :global(.brand-color),
-	.social-pill:focus-visible .brand-icon :global(.brand-color) {
-		opacity: 1;
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.brand-icon > :global(*) {
-			transition: none;
-		}
 	}
 
 	.copy-email-btn {
@@ -573,6 +545,10 @@ async function copyEmail() {
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.chapter-card,
+		.chapter-icon,
+		.chapter-icon :global([opacity]),
+		.social-pill,
 		.copy-toast:popover-open {
 			transition: none;
 		}

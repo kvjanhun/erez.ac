@@ -1,32 +1,48 @@
 <script lang="ts">
 import type { ProjectTech } from '$lib/schemas/content';
 
+export interface TechIconVisual {
+	path: string;
+	lightColor: string;
+	darkColor: string;
+}
+
 interface Props {
 	label: string;
 	items: ProjectTech[];
-	/** Known icon keys; unknown keys (e.g. removed from the set) are skipped. */
-	icons: Record<string, { dark: boolean }>;
+	/** Known icon keys; unknown keys are skipped cleanly. */
+	icons: Record<string, TechIconVisual>;
 }
 
 const { label, items, icons }: Props = $props();
-const visible = $derived(items.filter((tech) => icons[tech.icon]));
+const visible = $derived(
+	items.flatMap((tech) => {
+		const icon = icons[tech.icon];
+		return icon ? [{ tech, icon }] : [];
+	})
+);
 </script>
 
 {#if visible.length > 0}
 	<ul class="tech-stack" aria-label={label}>
-		{#each visible as tech (tech.icon)}
+		{#each visible as { tech, icon } (tech.icon)}
 			<li>
-				<!-- Focusable so the tooltip is reachable by keyboard, not just hover. -->
-				<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+				<!-- Focusable so the tooltip is reachable by keyboard and dismissible with Escape. -->
+				<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 				<span
 					class="tech"
-					class:dark-glyph={icons[tech.icon]?.dark}
 					role="img"
 					aria-label={tech.name}
 					data-name={tech.name}
 					tabindex="0"
+					style={`--brand: light-dark(${icon.lightColor}, ${icon.darkColor})`}
+					onkeydown={(event) => {
+						if (event.key === 'Escape') event.currentTarget.blur();
+					}}
 				>
-					<img src={`/tech-icons/${tech.icon}.svg`} alt="" width="22" height="22" loading="lazy" />
+					<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+						<path fill="currentColor" d={icon.path} />
+					</svg>
 				</span>
 			</li>
 		{/each}
@@ -50,26 +66,19 @@ const visible = $derived(items.filter((tech) => icons[tech.icon]));
 		inline-size: 2rem;
 		block-size: 2rem;
 		border-radius: 6px;
+		color: var(--ink-muted);
 		cursor: default;
+		transition: color 0.14s ease;
 	}
 
-	.tech img {
-		inline-size: 1.4rem;
-		block-size: 1.4rem;
-		filter: grayscale(1);
-		opacity: 0.8;
-		transition: filter 0.14s ease, opacity 0.14s ease;
+	.tech svg {
+		inline-size: 1.3rem;
+		block-size: 1.3rem;
 	}
 
-	.tech:hover img,
-	.tech:focus-visible img {
-		filter: none;
-		opacity: 1;
-	}
-
-	/* Near-black glyphs (GitHub, Next.js…) would vanish on Obsidian, so sit them on a light chip. */
-	.dark-glyph {
-		background: light-dark(transparent, #e8eaed);
+	.tech:hover,
+	.tech:focus-visible {
+		color: var(--brand);
 	}
 
 	.tech:focus-visible {
@@ -98,6 +107,11 @@ const visible = $derived(items.filter((tech) => icons[tech.icon]));
 		z-index: 10;
 	}
 
+	.tech-stack li:first-child .tech::after {
+		inset-inline-start: 0;
+		translate: 0;
+	}
+
 	.tech:hover::after,
 	.tech:focus-visible::after {
 		opacity: 1;
@@ -105,7 +119,7 @@ const visible = $derived(items.filter((tech) => icons[tech.icon]));
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.tech img {
+		.tech {
 			transition: none;
 		}
 	}

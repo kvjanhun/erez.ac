@@ -65,6 +65,13 @@ export const actions: Actions = {
 		}
 
 		const id = parsed.data.id;
+		const unknownTech = await findUnknownTech(parsed.data.stack);
+		if (unknownTech) {
+			return fail(400, {
+				error: `Unknown technology icon "${unknownTech}".`,
+				createErrors: {}
+			});
+		}
 		const site = await getFreshSiteContent();
 		if (site.projects.some((p) => p.id === id)) {
 			return fail(409, {

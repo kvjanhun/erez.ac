@@ -47,10 +47,7 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	const enProjectsLink = page.locator('.left-anchor a[href="/projects"].chapter-card');
 	await expect(enProjectsLink.locator('.chapter-title')).toHaveText('Projects');
 	await expect(enProjectsLink.locator('.chapter-hint')).toHaveText('Selected work of mine');
-	await expect(enProjectsLink.locator('.chapter-icon svg path')).toHaveAttribute(
-		'd',
-		'M15 4L9 20m-3-4s-4-2.946-4-4s4-4 4-4m12 0s4 2.946 4 4s-4 4-4 4'
-	);
+	await expect(enProjectsLink.locator('.chapter-icon svg path[opacity=".5"]')).toHaveCount(1);
 
 	const enContactLink = page.locator('.left-anchor a[href="/contact"].chapter-card');
 	await expect(enContactLink.locator('.chapter-title')).toHaveText('Message me');
@@ -534,6 +531,8 @@ test('privacy notice and open-source licenses pages work bilingually and link fr
 	await expect(page.locator('main')).toContainText('Plus Jakarta Sans');
 	await expect(page.locator('main')).toContainText('JetBrains Mono');
 	await expect(page.locator('main')).toContainText('Hugeicons');
+	await expect(page.locator('main')).toContainText('Solar Icons');
+	await expect(page.locator('main')).toContainText('Simple Icons');
 	await expect(page.locator('main')).toContainText('ALTCHA');
 	await expect(page.locator('main')).toContainText('@google-cloud/firestore');
 
@@ -592,24 +591,33 @@ test('left-pane section navigation never caches stale __data.json and anchors st
 	}
 });
 
-test('project tech stack shows instant name tooltips and colours icons on hover', async ({
+test('project tech stack shows instant unclipped name tooltips and colours icons on hover', async ({
 	page
 }) => {
 	await page.goto('/projects');
-	const techs = page.locator('.showcase-card .tech-stack .tech');
+	const card = page.locator('.showcase-card').first();
+	await expect(card).toHaveCSS('overflow', 'visible');
+
+	const techs = card.locator('.tech-stack .tech');
 	await expect(techs).toHaveCount(4);
 	await expect(page.getByRole('list', { name: 'Built with' })).toBeVisible();
 
-	// Every logo is served as a real image and starts monochrome
-	for (const img of await page.locator('.tech-stack img').all()) {
-		await expect
-			.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth))
-			.toBeGreaterThan(0);
+	// Every icon renders inline SVG monochrome at rest
+	for (const tech of await techs.all()) {
+		await expect(tech.locator('svg path')).toHaveAttribute('d', /.+/);
 	}
-	const firstImg = techs.first().locator('img');
-	await expect(firstImg).toHaveCSS('filter', 'grayscale(1)');
+	const restColor = await techs.first().evaluate((el) => getComputedStyle(el).color);
 
-	// Hover reveals the tech name immediately and restores full colour
+	// First icon tooltip aligns flush-left so it never clips outside the card
+	const firstTech = techs.first();
+	await firstTech.hover();
+	const firstTooltip = await firstTech.evaluate((el) => {
+		const style = getComputedStyle(el, '::after');
+		return { left: style.left, visibility: style.visibility };
+	});
+	expect(firstTooltip).toEqual({ left: '0px', visibility: 'visible' });
+
+	// Hover reveals the tech name immediately and switches to its brand colour
 	const react = page.getByRole('img', { name: 'React' });
 	await react.hover();
 	const tooltip = await react.evaluate((el) => {
@@ -617,28 +625,49 @@ test('project tech stack shows instant name tooltips and colours icons on hover'
 		return { content: style.content, visibility: style.visibility };
 	});
 	expect(tooltip).toEqual({ content: '"React"', visibility: 'visible' });
-	await expect(react.locator('img')).toHaveCSS('filter', 'none');
+	await expect(react).not.toHaveCSS('color', restColor);
 
-	// Keyboard focus shows the same tooltip
-	await page.getByRole('img', { name: 'Firebase' }).focus();
-	const focused = await page
-		.getByRole('img', { name: 'Firebase' })
-		.evaluate((el) => getComputedStyle(el, '::after').visibility);
-	expect(focused).toBe('visible');
+	// Keyboard focus shows the same tooltip, and Escape dismisses it
+	const firebase = page.getByRole('img', { name: 'Firebase' });
+	await firebase.focus();
+	expect(await firebase.evaluate((el) => getComputedStyle(el, '::after').visibility)).toBe(
+		'visible'
+	);
+	await page.keyboard.press('Escape');
+	expect(await firebase.evaluate((el) => getComputedStyle(el, '::after').visibility)).toBe(
+		'hidden'
+	);
 
 	// Finnish label
 	await page.goto('/fi/projects');
 	await expect(page.getByRole('list', { name: 'Toteutettu näillä' })).toBeVisible();
 
-	// Unknown icon keys 404 and never render
+	// Canonical slugs and legacy keys serve SVG; unknown icon keys 404
 	expect((await page.request.get('/tech-icons/react.svg')).headers()['content-type']).toContain(
 		'image/svg+xml'
 	);
+	expect((await page.request.get('/tech-icons/turso.svg')).headers()['content-type']).toContain(
+		'image/svg+xml'
+	);
+	expect(
+		(await page.request.get('/tech-icons/logos:google-cloud.svg')).headers()['content-type']
+	).toContain('image/svg+xml');
 	expect((await page.request.get('/tech-icons/not-a-real-icon.svg')).status()).toBe(404);
+
+	// Safari apple-touch-icon-precomposed.png resolves cleanly with identical PNG bytes
+	const [touchIcon, precomposedIcon] = await Promise.all([
+		page.request.get('/apple-touch-icon.png'),
+		page.request.get('/apple-touch-icon-precomposed.png')
+	]);
+	expect(precomposedIcon.status()).toBe(200);
+	expect(precomposedIcon.headers()['content-type']).toContain('image/png');
+	expect((await precomposedIcon.body()).equals(await touchIcon.body())).toBe(true);
 });
 
-test('footer social links swap to full-colour logos on hover', async ({ page }) => {
-	// The seed LinkedIn URL has no profile path (pill hidden), so publish a real-looking one first
+test('footer social links stay monochrome on hover while left-pane nav icons colour on hover and focus', async ({
+	page
+}) => {
+	// Publish a LinkedIn profile URL so both social pills render, then restore in finally
 	await page.goto('/admin/login');
 	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
 	await page.goto('/admin');
@@ -653,15 +682,55 @@ test('footer social links swap to full-colour logos on hover', async ({ page }) 
 
 	try {
 		await page.goto('/');
-		const linkedin = page.locator('.social-pill', { hasText: 'LinkedIn' });
-		const mono = linkedin.locator('.brand-mono');
-		const color = linkedin.locator('.brand-color');
-		await expect(mono).toHaveCSS('opacity', '1');
-		await expect(color).toHaveCSS('opacity', '0');
 
-		await linkedin.hover();
-		await expect(mono).toHaveCSS('opacity', '0');
-		await expect(color).toHaveCSS('opacity', '1');
+		const tokens = await page.evaluate(() => {
+			const resolve = (expr: string) => {
+				const probe = document.createElement('span');
+				probe.style.color = expr;
+				document.body.appendChild(probe);
+				const color = getComputedStyle(probe).color;
+				probe.remove();
+				return color;
+			};
+			return {
+				accent: resolve('var(--accent)'),
+				slabInk: resolve('var(--slab-ink)'),
+				slabMuted: resolve('var(--slab-muted)')
+			};
+		});
+
+		// GitHub and LinkedIn keep a single monochrome icon and brighten only to --slab-ink on hover
+		for (const label of ['GitHub', 'LinkedIn']) {
+			const pill = page.locator('.social-pill', { hasText: label });
+			await expect(pill.locator('svg')).toHaveCount(1);
+			await expect(pill.locator('.brand-color')).toHaveCount(0);
+			await pill.hover();
+			await expect(pill).toHaveCSS('color', tokens.slabInk);
+			await expect(pill.locator('svg')).toHaveCSS('color', tokens.slabInk);
+		}
+
+		// Left-pane nav links: active icon is two-colour, inactive icons start monochrome and bloom into two-colour on hover/focus
+		const activeIcon = page.locator('.chapter-card[aria-current="page"] .chapter-icon');
+		await expect(activeIcon).toHaveCSS('color', tokens.slabInk);
+		await expect(activeIcon.locator('[opacity]').first()).toHaveCSS('fill', tokens.accent);
+
+		const projectsLink = page.locator('.chapter-card', { hasText: 'Projects' });
+		const projectsIcon = projectsLink.locator('.chapter-icon');
+		const projectsSecondary = projectsIcon.locator('[opacity]').first();
+		await expect(projectsIcon).toHaveCSS('color', tokens.slabMuted);
+		await expect(projectsSecondary).toHaveCSS('fill', tokens.slabMuted);
+
+		await projectsLink.hover();
+		await expect(projectsIcon).toHaveCSS('color', tokens.slabInk);
+		await expect(projectsSecondary).toHaveCSS('fill', tokens.accent);
+
+		// Move pointer away and verify keyboard focus also activates the two-colour split
+		await page.locator('.domain-tag').hover();
+		await expect(projectsIcon).toHaveCSS('color', tokens.slabMuted);
+		await expect(projectsSecondary).toHaveCSS('fill', tokens.slabMuted);
+		await projectsLink.focus();
+		await expect(projectsIcon).toHaveCSS('color', tokens.slabInk);
+		await expect(projectsSecondary).toHaveCSS('fill', tokens.accent);
 	} finally {
 		await publish(original);
 	}

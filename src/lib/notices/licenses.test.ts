@@ -68,6 +68,7 @@ describe('open-source license attribution catalog', () => {
 		expect(byId.get('MIT')?.text).toContain('Permission is hereby granted');
 		expect(byId.get('Apache-2.0')?.text).toContain('Apache License');
 		expect(byId.get('CC0-1.0')?.text).toContain('CC0 1.0 Universal');
+		expect(byId.get('CC-BY-4.0')?.text).toContain('Creative Commons Attribution 4.0 International');
 	});
 
 	it('attributes every direct runtime dependency, client-shipped asset, and listed transitive package with matching SPDX licenses', () => {
@@ -84,6 +85,7 @@ describe('open-source license attribution catalog', () => {
 				(name) =>
 					name.startsWith('@fontsource-variable/') ||
 					name.startsWith('@iconify-json/') ||
+					name.startsWith('@iconify/') ||
 					CLIENT_SHIPPED_DEV_PACKAGES.includes(name)
 			)
 		];

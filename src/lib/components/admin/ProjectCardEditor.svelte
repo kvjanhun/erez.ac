@@ -12,7 +12,7 @@ import {
 
 interface Props {
 	project: Project;
-	techCatalog: { key: string; label: string }[];
+	techCatalog: { key: string; label: string; dark?: boolean }[];
 	confirmAction: ConfirmEnhance;
 	onFeedback: (fb: AdminFeedback | null) => void;
 }

@@ -50,6 +50,12 @@ export const LICENSE_DOCUMENTS: readonly LicenseDocument[] = [
 		name: 'Creative Commons CC0 1.0 Universal',
 		spdxUrl: 'https://spdx.org/licenses/CC0-1.0.html',
 		text: LICENSE_TEXTS['CC0-1.0']
+	},
+	{
+		id: 'CC-BY-4.0',
+		name: 'Creative Commons Attribution 4.0 International',
+		spdxUrl: 'https://spdx.org/licenses/CC-BY-4.0.html',
+		text: LICENSE_TEXTS['CC-BY-4.0']
 	}
 ];
 
@@ -61,8 +67,8 @@ export const OPEN_SOURCE_GROUPS: readonly OpenSourceGroup[] = [
 			fi: 'Typografia & ikonit'
 		},
 		summary: {
-			en: 'Self-hosted variable fonts and inline SVG icons delivered directly to your browser.',
-			fi: 'Itse isännöidyt fontit ja sivulle upotetut SVG-ikonit, jotka toimitetaan suoraan selaimeen.'
+			en: 'Self-hosted variable fonts and SVG icons delivered directly to your browser.',
+			fi: 'Itse isännöidyt fontit ja SVG-ikonit, jotka toimitetaan suoraan selaimeen.'
 		},
 		packages: [
 			{
@@ -95,31 +101,23 @@ export const OPEN_SOURCE_GROUPS: readonly OpenSourceGroup[] = [
 				license: 'MIT',
 				copyright: 'Copyright (c) Hugeicons',
 				url: 'https://icon-sets.iconify.design/hugeicons/',
-				role: { en: 'Interface icons', fi: 'Käyttöliittymäikonit' }
+				role: { en: 'Interface & social icons', fi: 'Käyttöliittymä- ja some-ikonit' }
+			},
+			{
+				name: 'Solar Icons',
+				packageName: '@iconify-json/solar',
+				license: 'CC-BY-4.0',
+				copyright: 'Copyright (c) 480 Design (CC BY 4.0)',
+				url: 'https://www.figma.com/community/file/1166831539721848736',
+				role: { en: 'Left-pane duotone icons', fi: 'Sivupalkin kaksiväriset ikonit' }
 			},
 			{
 				name: 'Simple Icons',
-				packageName: '@iconify-json/simple-icons',
+				packageName: 'simple-icons',
 				license: 'CC0-1.0',
 				copyright: 'Simple Icons Collaborators (CC0 1.0)',
 				url: 'https://simpleicons.org',
-				role: { en: 'Monochrome brand marks', fi: 'Yksivärisiä brändimerkkejä' }
-			},
-			{
-				name: 'SVG Logos',
-				packageName: '@iconify-json/logos',
-				license: 'CC0-1.0',
-				copyright: 'Gil Barbara (CC0 1.0)',
-				url: 'https://github.com/gilbarbara/logos',
-				role: { en: 'Full-colour brand logos', fi: 'Värilliset brändilogot' }
-			},
-			{
-				name: 'Devicon',
-				packageName: '@iconify-json/devicon',
-				license: 'MIT',
-				copyright: 'Copyright (c) 2015 konpa',
-				url: 'https://devicon.dev',
-				role: { en: 'Technology logos', fi: 'Teknologialogot' }
+				role: { en: 'Project tech-stack brand icons', fi: 'Projektien teknologialogot' }
 			}
 		]
 	},

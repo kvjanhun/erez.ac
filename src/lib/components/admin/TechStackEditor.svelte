@@ -1,12 +1,12 @@
 <script lang="ts">
 import { MAX_PROJECT_TECH, type ProjectTech } from '$lib/schemas/content';
-import { techLabel } from '$lib/tech-labels';
 import { untrack } from 'svelte';
 import CloseIcon from '~icons/hugeicons/cancel-01';
 
 interface CatalogEntry {
 	key: string;
 	label: string;
+	dark?: boolean;
 }
 
 interface Props {
@@ -18,24 +18,56 @@ interface Props {
 const { idPrefix, catalog, stack }: Props = $props();
 
 const RESULT_LIMIT = 48;
+const SUGGESTED_KEYS = new Set([
+	'typescript',
+	'svelte',
+	'react',
+	'nodedotjs',
+	'python',
+	'postgresql',
+	'docker',
+	'firebase',
+	'googlecloud',
+	'tailwindcss',
+	'vite',
+	'hono',
+	'turso',
+	'github'
+]);
 
+let lastStackJson = untrack(() => JSON.stringify(stack));
 let items = $state<ProjectTech[]>(untrack(() => stack.map((tech) => ({ ...tech }))));
 $effect.pre(() => {
-	items = stack.map((tech) => ({ ...tech }));
+	const nextJson = JSON.stringify(stack);
+	if (nextJson !== lastStackJson) {
+		lastStackJson = nextJson;
+		items = stack.map((tech) => ({ ...tech }));
+	}
 });
 let query = $state('');
 
+const darkKeys = $derived(new Set(catalog.filter((e) => e.dark).map((e) => e.key)));
 const selected = $derived(new Set(items.map((item) => item.icon)));
 const full = $derived(items.length >= MAX_PROJECT_TECH);
+const trimmedQuery = $derived(query.trim().toLowerCase());
 const matches = $derived.by(() => {
-	const q = query.trim().toLowerCase();
 	const pool = catalog.filter((entry) => !selected.has(entry.key));
-	return q ? pool.filter((e) => e.key.includes(q) || e.label.toLowerCase().includes(q)) : pool;
+	if (trimmedQuery) {
+		return pool.filter(
+			(e) => e.key.includes(trimmedQuery) || e.label.toLowerCase().includes(trimmedQuery)
+		);
+	}
+	const suggested = pool.filter((e) => SUGGESTED_KEYS.has(e.key));
+	return suggested.length > 0 ? suggested : pool.slice(0, 12);
 });
 
-function add(key: string) {
-	if (full || selected.has(key)) return;
-	items = [...items, { icon: key, name: techLabel(key) }];
+function isDark(key: string): boolean {
+	return darkKeys.has(key);
+}
+
+function add(entry: CatalogEntry) {
+	if (full || selected.has(entry.key)) return;
+	items = [...items, { icon: entry.key, name: entry.label }];
 }
 
 function remove(key: string) {
@@ -50,7 +82,9 @@ function remove(key: string) {
 		<ul class="tech-selected">
 			{#each items as item (item.icon)}
 				<li>
-					<img src={`/tech-icons/${item.icon}.svg`} alt="" width="22" height="22" />
+					<span class="tech-thumb" class:dark-glyph={isDark(item.icon)} aria-hidden="true">
+						<img src={`/tech-icons/${item.icon}.svg`} alt="" width="20" height="20" />
+					</span>
 					<input type="hidden" name="techIcon" value={item.icon} />
 					<input
 						name="techName"
@@ -95,15 +129,25 @@ function remove(key: string) {
 					class="tech-option"
 					disabled={full}
 					title={entry.label}
-					onclick={() => add(entry.key)}
+					onclick={() => add(entry)}
 				>
-					<img src={`/tech-icons/${entry.key}.svg`} alt="" width="24" height="24" loading="lazy" />
+					<span class="tech-thumb" class:dark-glyph={Boolean(entry.dark)} aria-hidden="true">
+						<img
+							src={`/tech-icons/${entry.key}.svg`}
+							alt=""
+							width="20"
+							height="20"
+							loading="lazy"
+						/>
+					</span>
 					<span>{entry.label}</span>
 				</button>
 			</li>
 		{/each}
 	</ul>
-	{#if matches.length > RESULT_LIMIT}
+	{#if !trimmedQuery}
+		<p class="hint">Showing popular logos — search all {catalog.length} to find more.</p>
+	{:else if matches.length > RESULT_LIMIT}
 		<p class="hint">Showing {RESULT_LIMIT} of {matches.length} — refine the search to see more.</p>
 	{:else if matches.length === 0}
 		<p class="hint">No matching technologies.</p>
@@ -131,6 +175,25 @@ function remove(key: string) {
 		list-style: none;
 		margin: 0;
 		padding: 0;
+	}
+
+	.tech-thumb {
+		display: grid;
+		place-items: center;
+		inline-size: 1.75rem;
+		block-size: 1.75rem;
+		border-radius: 5px;
+		flex-shrink: 0;
+	}
+
+	.tech-thumb img {
+		inline-size: 1.25rem;
+		block-size: 1.25rem;
+		object-fit: contain;
+	}
+
+	.tech-thumb.dark-glyph {
+		background: light-dark(transparent, #e8eaed);
 	}
 
 	.tech-selected {
@@ -172,7 +235,7 @@ function remove(key: string) {
 		cursor: pointer;
 	}
 
-	.tech-option span {
+	.tech-option span:last-child {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;

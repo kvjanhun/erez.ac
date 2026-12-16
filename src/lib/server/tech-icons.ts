@@ -1,116 +1,244 @@
-import { techLabel } from '$lib/tech-labels';
-import { getIconData, iconToSVG } from '@iconify/utils';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
-type IconSet = Parameters<typeof getIconData>[0];
-type SetName = 'logos' | 'simple-icons' | 'devicon';
-
-const setPromises: Partial<Record<SetName, Promise<IconSet>>> = {};
-
-/** Lazily loads each Iconify JSON set so unused sets cost zero memory. */
-function loadSet(name: SetName): Promise<IconSet> {
-	if (!setPromises[name]) {
-		if (name === 'logos') {
-			setPromises[name] = import('@iconify-json/logos/icons.json').then(
-				(m) => m.default as IconSet
-			);
-		} else if (name === 'simple-icons') {
-			setPromises[name] = import('@iconify-json/simple-icons/icons.json').then(
-				(m) => m.default as IconSet
-			);
-		} else {
-			setPromises[name] = import('@iconify-json/devicon/icons.json').then(
-				(m) => m.default as IconSet
-			);
-		}
-	}
-	return setPromises[name];
+interface RawSimpleIcon {
+	title: string;
+	slug: string;
+	hex: string;
 }
-
-const KEY_PATTERN = /^(?:(logos|simple-icons|devicon):)?([a-z0-9-]+)$/;
 
 export interface TechCatalogEntry {
 	key: string;
 	label: string;
+	dark?: boolean;
 }
 
-function parseKey(key: string): { set: SetName; name: string } | null {
+export interface ResolvedTechIcon {
+	path: string;
+	lightColor: string;
+	darkColor: string;
+}
+
+const KEY_PATTERN = /^(?:(?:logos|simple-icons|devicon):)?([a-z0-9_-]+)$/;
+
+const LEGACY_ALIASES: Record<string, string> = {
+	vitejs: 'vite',
+	nextjs: 'nextdotjs',
+	nodejs: 'nodedotjs',
+	vuejs: 'vuedotjs',
+	css3: 'css',
+	biomejs: 'biome'
+};
+
+const require = createRequire(import.meta.url);
+let dataPromise: Promise<{ bySlug: Map<string, RawSimpleIcon>; iconsDir: string }> | undefined;
+let catalogPromise: Promise<TechCatalogEntry[]> | undefined;
+const pathCache = new Map<string, Promise<string | null>>();
+
+function loadIndex(): Promise<{ bySlug: Map<string, RawSimpleIcon>; iconsDir: string }> {
+	if (!dataPromise) {
+		dataPromise = (async () => {
+			const jsonPath = require.resolve('simple-icons/icons.json');
+			const iconsDir = join(dirname(jsonPath), '..', 'icons');
+			const raw = JSON.parse(await readFile(jsonPath, 'utf8')) as RawSimpleIcon[];
+			const bySlug = new Map<string, RawSimpleIcon>();
+			for (const entry of raw) {
+				bySlug.set(entry.slug, entry);
+			}
+			return { bySlug, iconsDir };
+		})().catch((err) => {
+			dataPromise = undefined;
+			throw err;
+		});
+	}
+	return dataPromise;
+}
+
+function resolveEntry(bySlug: Map<string, RawSimpleIcon>, key: string): RawSimpleIcon | null {
+	const direct = bySlug.get(key);
+	if (direct) return direct;
 	const match = KEY_PATTERN.exec(key);
-	if (!match?.[2]) return null;
-	const set = (match[1] as SetName | undefined) ?? 'devicon';
-	return { set, name: match[2] };
+	if (!match?.[1]) return null;
+	const compact = match[1].replace(/-icon$/, '').replace(/-/g, '');
+	const slug = LEGACY_ALIASES[compact] ?? compact;
+	return bySlug.get(slug) ?? null;
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+	const value = Number.parseInt(hex, 16);
+	return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+	const linear = (channel: number) => {
+		const s = channel / 255;
+		return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+	const rn = r / 255;
+	const gn = g / 255;
+	const bn = b / 255;
+	const max = Math.max(rn, gn, bn);
+	const min = Math.min(rn, gn, bn);
+	const l = (max + min) / 2;
+	if (max === min) return [0, 0, l];
+	const d = max - min;
+	const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+	let h = 0;
+	if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) / 6;
+	else if (max === gn) h = ((bn - rn) / d + 2) / 6;
+	else h = ((rn - gn) / d + 4) / 6;
+	return [h, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+	if (s === 0) {
+		const v = Math.round(l * 255);
+		return [v, v, v];
+	}
+	const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+	const p = 2 * l - q;
+	const hue = (tRaw: number) => {
+		let t = tRaw;
+		if (t < 0) t += 1;
+		if (t > 1) t -= 1;
+		if (t < 1 / 6) return p + (q - p) * 6 * t;
+		if (t < 1 / 2) return q;
+		if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+		return p;
+	};
+	return [
+		Math.round(hue(h + 1 / 3) * 255),
+		Math.round(hue(h) * 255),
+		Math.round(hue(h - 1 / 3) * 255)
+	];
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+	return `#${[r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 }
 
 /**
- * Every selectable technology: all `logos` (full-colour) plus `simple-icons` (monochrome)
- * for tools not already covered by `logos`.
+ * Derives theme-legible light/dark brand colours from a 6-char hex string, keeping
+ * official colours intact whenever contrast already clears light (#fff) and dark (#13161a) cards.
  */
-export async function listTechIcons(): Promise<TechCatalogEntry[]> {
-	const [logosSet, simpleSet] = await Promise.all([loadSet('logos'), loadSet('simple-icons')]);
-	const entries: TechCatalogEntry[] = [];
-	const covered = new Set<string>();
+export function brandColors(hex: string): {
+	lightColor: string;
+	darkColor: string;
+	isDark: boolean;
+} {
+	const [r, g, b] = hexToRgb(hex);
+	const lum = relativeLuminance(r, g, b);
+	const [h, s, l] = rgbToHsl(r, g, b);
 
-	for (const name of Object.keys(logosSet.icons)) {
-		if (!/^[a-z0-9-]+$/.test(name)) continue;
-		const base = name.replace(/-icon$/, '').replace(/-/g, '');
-		covered.add(base);
-		entries.push({ key: `logos:${name}`, label: techLabel(name) });
+	let lightColor = `#${hex.toLowerCase()}`;
+	if (lum > 0.3) {
+		if (s < 0.08) {
+			lightColor = '#15181d';
+		} else {
+			let lo = 0;
+			let hi = l;
+			for (let i = 0; i < 16; i++) {
+				const mid = (lo + hi) / 2;
+				if (relativeLuminance(...hslToRgb(h, s, mid)) > 0.26) hi = mid;
+				else lo = mid;
+			}
+			lightColor = rgbToHex(...hslToRgb(h, s, lo));
+		}
 	}
 
-	for (const name of Object.keys(simpleSet.icons)) {
-		if (!/^[a-z0-9-]+$/.test(name)) continue;
-		const base = name.replace(/-/g, '');
-		if (covered.has(base)) continue;
-		entries.push({ key: `simple-icons:${name}`, label: techLabel(name) });
+	const isDark = lum < 0.134;
+	let darkColor = `#${hex.toLowerCase()}`;
+	if (isDark) {
+		if (s < 0.12) {
+			darkColor = '#f0f1f3';
+		} else {
+			let lo = l;
+			let hi = 0.92;
+			for (let i = 0; i < 16; i++) {
+				const mid = (lo + hi) / 2;
+				if (relativeLuminance(...hslToRgb(h, s, mid)) < 0.18) lo = mid;
+				else hi = mid;
+			}
+			darkColor = rgbToHex(...hslToRgb(h, s, hi));
+		}
 	}
 
-	return entries.sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
+	return { lightColor, darkColor, isDark };
+}
+
+function loadIconPath(iconsDir: string, slug: string): Promise<string | null> {
+	let cached = pathCache.get(slug);
+	if (!cached) {
+		cached = readFile(join(iconsDir, `${slug}.svg`), 'utf8')
+			.then((svg) => /<path\b[^>]*\bd="([^"]+)"/.exec(svg)?.[1] ?? null)
+			.catch(() => {
+				pathCache.delete(slug);
+				return null;
+			});
+		pathCache.set(slug, cached);
+	}
+	return cached;
+}
+
+/** Every selectable Simple Icons technology with its official display name. */
+export function listTechIcons(): Promise<TechCatalogEntry[]> {
+	if (!catalogPromise) {
+		catalogPromise = (async () => {
+			const { bySlug } = await loadIndex();
+			const entries: TechCatalogEntry[] = [];
+			for (const icon of bySlug.values()) {
+				const { isDark } = brandColors(icon.hex);
+				entries.push({
+					key: icon.slug,
+					label: icon.title,
+					...(isDark ? { dark: true } : {})
+				});
+			}
+			return entries.sort((a, b) => a.label.localeCompare(b.label) || a.key.localeCompare(b.key));
+		})().catch((err) => {
+			catalogPromise = undefined;
+			throw err;
+		});
+	}
+	return catalogPromise;
 }
 
 export async function isKnownTechIcon(key: string): Promise<boolean> {
-	const parsed = parseKey(key);
-	if (!parsed) return false;
-	const set = await loadSet(parsed.set);
-	return Object.hasOwn(set.icons, parsed.name);
+	const { bySlug } = await loadIndex();
+	return resolveEntry(bySlug, key) !== null;
 }
 
-/** Standalone SVG document for a technology, or null when unknown. */
+/** Standalone brand-coloured SVG document for a technology, or null when unknown. */
 export async function getTechIconSvg(key: string): Promise<string | null> {
-	const parsed = parseKey(key);
-	if (!parsed) return null;
-	const data = getIconData(await loadSet(parsed.set), parsed.name);
-	if (!data) return null;
-	const { attributes, body } = iconToSVG(data, { height: '128' });
-	const attrs = Object.entries({ xmlns: 'http://www.w3.org/2000/svg', ...attributes })
-		.map(([name, value]) => `${name}="${value}"`)
-		.join(' ');
-	return `<svg ${attrs}>${body}</svg>`;
+	const { bySlug, iconsDir } = await loadIndex();
+	const entry = resolveEntry(bySlug, key);
+	if (!entry) return null;
+	const path = await loadIconPath(iconsDir, entry.slug);
+	if (!path) return null;
+	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="128" height="128"><path fill="#${entry.hex}" d="${path}"/></svg>`;
 }
 
-function luminance(hex: string): number {
-	const full = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1);
-	const channel = (offset: number) => Number.parseInt(full.slice(offset, offset + 2), 16) / 255;
-	return 0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-}
-
-/** True when a glyph is dominantly dark (e.g. GitHub, Next.js, simple-icons) and vanishes on dark surfaces. */
-export function isDarkGlyph(body: string): boolean {
-	const fills = [...body.matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6})"/g)]
-		.flatMap((m) => (m[1] ? [luminance(m[1])] : []))
-		.filter((l) => l < 0.9);
-	if (fills.length === 0) return !/url\(/.test(body);
-	return fills.reduce((sum, l) => sum + l, 0) / fills.length < 0.3;
-}
-
-/** Subset of `keys` that exist, with a dark-glyph flag for theme-aware monochrome rendering. */
+/** Resolves known keys to inline SVG paths and theme-safe light/dark brand hover colours. */
 export async function resolveTechIcons(
 	keys: readonly string[]
-): Promise<Record<string, { dark: boolean }>> {
-	const out: Record<string, { dark: boolean }> = {};
-	for (const key of new Set(keys)) {
-		const parsed = parseKey(key);
-		if (!parsed) continue;
-		const data = getIconData(await loadSet(parsed.set), parsed.name);
-		if (data) out[key] = { dark: isDarkGlyph(data.body) };
-	}
+): Promise<Record<string, ResolvedTechIcon>> {
+	const { bySlug, iconsDir } = await loadIndex();
+	const out: Record<string, ResolvedTechIcon> = {};
+	const unique = [...new Set(keys)];
+	await Promise.all(
+		unique.map(async (key) => {
+			const entry = resolveEntry(bySlug, key);
+			if (!entry) return;
+			const path = await loadIconPath(iconsDir, entry.slug);
+			if (!path) return;
+			const { lightColor, darkColor } = brandColors(entry.hex);
+			out[key] = { path, lightColor, darkColor };
+		})
+	);
 	return out;
 }

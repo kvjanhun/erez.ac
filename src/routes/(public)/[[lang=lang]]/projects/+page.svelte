@@ -162,11 +162,18 @@ let activeImage = $state<LightboxImage | null>(null);
 		color: var(--ink-muted);
 	}
 
+	.showcase-card {
+		overflow: visible;
+	}
+
 	.media-grid {
 		display: grid;
 		grid-template-columns: 1fr;
 		gap: 2px;
 		background: var(--border);
+		border-start-start-radius: calc(var(--radius-card) - 1px);
+		border-start-end-radius: calc(var(--radius-card) - 1px);
+		overflow: hidden;
 	}
 
 	.media-grid.multi {
@@ -210,6 +217,9 @@ let activeImage = $state<LightboxImage | null>(null);
 		background: var(--surface-recessed);
 		color: var(--ink);
 		border-block-end: 1px solid var(--border);
+		border-start-start-radius: calc(var(--radius-card) - 1px);
+		border-start-end-radius: calc(var(--radius-card) - 1px);
+		overflow: hidden;
 		padding: var(--card-pad);
 		display: flex;
 		flex-direction: column;
