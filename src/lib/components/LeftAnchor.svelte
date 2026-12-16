@@ -414,6 +414,8 @@ async function copyEmail() {
 	}
 
 	.chapter-icon :global([opacity]) {
+		fill: var(--slab-muted);
+		opacity: 0.5;
 		transition: fill 0.14s ease, opacity 0.14s ease;
 	}
 

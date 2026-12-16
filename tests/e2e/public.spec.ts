@@ -720,6 +720,29 @@ test('footer social links stay monochrome on hover while left-pane nav icons col
 		await expect(projectsIcon).toHaveCSS('color', tokens.slabMuted);
 		await expect(projectsSecondary).toHaveCSS('fill', tokens.slabMuted);
 
+		// Secondary duotone layer uses an explicit CSS fill at rest (not currentColor) so hover-out
+		// interpolates directly from --accent to --slab-muted without flashing bright --slab-ink in Safari
+		const whileIconInk = await projectsIcon.evaluate((icon) => {
+			const prevColor = icon.style.color;
+			const prevTransition = icon.style.transition;
+			icon.style.transition = 'none';
+			icon.style.color = 'var(--slab-ink)';
+			try {
+				const secondary = icon.querySelector('[opacity]');
+				return {
+					iconColor: getComputedStyle(icon).color,
+					secondaryFill: secondary ? getComputedStyle(secondary).fill : null
+				};
+			} finally {
+				icon.style.color = prevColor;
+				icon.style.transition = prevTransition;
+			}
+		});
+		expect(whileIconInk).toEqual({
+			iconColor: tokens.slabInk,
+			secondaryFill: tokens.slabMuted
+		});
+
 		await projectsLink.hover();
 		await expect(projectsIcon).toHaveCSS('color', tokens.slabInk);
 		await expect(projectsSecondary).toHaveCSS('fill', tokens.accent);
