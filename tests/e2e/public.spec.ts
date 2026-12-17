@@ -1,5 +1,53 @@
+import { deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+
+function makeSolidPng(width: number, height: number, rgb: [number, number, number]): Buffer {
+	const crcTable = new Uint32Array(256);
+	for (let n = 0; n < 256; n++) {
+		let c = n;
+		for (let k = 0; k < 8; k++) {
+			c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+		}
+		crcTable[n] = c >>> 0;
+	}
+	const crc32 = (buf: Buffer) => {
+		let c = 0xffffffff;
+		for (const byte of buf) {
+			c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+		}
+		return (c ^ 0xffffffff) >>> 0;
+	};
+	const chunk = (type: string, data: Buffer) => {
+		const typeBuf = Buffer.from(type, 'ascii');
+		const len = Buffer.alloc(4);
+		len.writeUInt32BE(data.length, 0);
+		const crc = Buffer.alloc(4);
+		crc.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+		return Buffer.concat([len, typeBuf, data, crc]);
+	};
+
+	const ihdr = Buffer.alloc(13);
+	ihdr.writeUInt32BE(width, 0);
+	ihdr.writeUInt32BE(height, 4);
+	ihdr[8] = 8; // bit depth
+	ihdr[9] = 2; // RGB
+
+	const row = Buffer.alloc(1 + width * 3);
+	for (let x = 0; x < width; x++) {
+		row[1 + x * 3] = rgb[0];
+		row[1 + x * 3 + 1] = rgb[1];
+		row[1 + x * 3 + 2] = rgb[2];
+	}
+	const raw = Buffer.concat(Array.from({ length: height }, () => row));
+
+	return Buffer.concat([
+		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+		chunk('IHDR', ihdr),
+		chunk('IDAT', deflateSync(raw)),
+		chunk('IEND', Buffer.alloc(0))
+	]);
+}
 
 test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales', async ({
 	page
@@ -756,5 +804,252 @@ test('footer social links stay monochrome on hover while left-pane nav icons col
 		await expect(projectsSecondary).toHaveCSS('fill', tokens.accent);
 	} finally {
 		await publish(original);
+	}
+});
+
+test('project image gallery shows truncated captions with expand icon, cycles images, zooms to 1:1 original size, and stays accessible across desktop and mobile', async ({
+	page
+}) => {
+	const firstPng = makeSolidPng(1600, 1000, [34, 48, 66]);
+	const secondPng = makeSolidPng(1400, 900, [184, 63, 26]);
+
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	await page.goto('/admin/projects');
+	const sanakennoCard = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+
+	const uploadShot = async (shot: {
+		name: string;
+		buffer: Buffer;
+		altEn: string;
+		altFi: string;
+		capEn: string;
+		capFi: string;
+	}) => {
+		const before = await sanakennoCard.locator('.img-card').count();
+		await sanakennoCard.locator('#img-file-sanakenno').setInputFiles({
+			name: shot.name,
+			mimeType: 'image/png',
+			buffer: shot.buffer
+		});
+		await sanakennoCard.locator('#alt-en-sanakenno').fill(shot.altEn);
+		await sanakennoCard.locator('#alt-fi-sanakenno').fill(shot.altFi);
+		await sanakennoCard.locator('#cap-en-sanakenno').fill(shot.capEn);
+		await sanakennoCard.locator('#cap-fi-sanakenno').fill(shot.capFi);
+		await sanakennoCard.getByRole('button', { name: /Upload Image/i }).click();
+		await expect(sanakennoCard.locator('.img-card')).toHaveCount(before + 1);
+	};
+
+	await uploadShot({
+		name: 'shot-one.png',
+		buffer: firstPng,
+		altEn: 'Daily puzzle board overview',
+		altFi: 'Päivittäinen pelilauta',
+		capEn:
+			'Daily puzzle board with synced streak progress, keyboard support, and clean responsive layout across screens',
+		capFi:
+			'Päivittäinen pelilauta synkronoiduilla putkilla, näppäimistötuella ja responsiivisella asettelulla'
+	});
+
+	await uploadShot({
+		name: 'shot-two.png',
+		buffer: secondPng,
+		altEn: 'Archive calendar and word statistics',
+		altFi: 'Arkistokalenteri ja sanastotilastot',
+		capEn: 'Archive view showing past puzzles and word completion stats',
+		capFi: 'Arkistonäkymä aiemmista peleistä ja tilastoista'
+	});
+
+	try {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.emulateMedia({ colorScheme: 'light' });
+		await page.goto('/projects');
+
+		// Thumbnails show truncated caption beginning + expand symbol instead of visible "Expand" text
+		const triggers = page.locator('button.media-trigger');
+		await expect(triggers).toHaveCount(2);
+		await expect(page.locator('.zoom-chip')).toHaveCount(0);
+		await expect(triggers.first().locator('.media-caption')).toContainText(
+			'Daily puzzle board with synced streak progress'
+		);
+		await expect(triggers.first().locator('.media-caption')).toHaveCSS('text-overflow', 'ellipsis');
+		await expect(triggers.first().locator('.media-expand svg')).toHaveCount(1);
+
+		// Hover highlights the expand icon badge with the accent token
+		const accentColor = await page.evaluate(() => {
+			const probe = document.createElement('span');
+			probe.style.color = 'var(--accent)';
+			document.body.appendChild(probe);
+			const c = getComputedStyle(probe).color;
+			probe.remove();
+			return c;
+		});
+		await triggers.first().hover();
+		await expect(triggers.first().locator('.media-expand')).toHaveCSS(
+			'background-color',
+			accentColor
+		);
+
+		// Open expanded gallery lightbox on image 1
+		await triggers.first().click();
+		const dialog = page.locator('dialog.lightbox[open]');
+		await expect(dialog).toBeVisible();
+		await expect(dialog.locator('.lb-counter')).toHaveText('1 / 2');
+		await expect(dialog.locator('.lb-cap')).toContainText('Daily puzzle board with synced streak');
+
+		// Cycle forward and backward via buttons and keyboard arrows
+		await dialog.getByRole('button', { name: 'Next image' }).click();
+		await expect(dialog.locator('.lb-counter')).toHaveText('2 / 2');
+		await expect(dialog.locator('.lb-cap')).toContainText('Archive view showing past puzzles');
+
+		// Wraps forward from last to first
+		await dialog.getByRole('button', { name: 'Next image' }).click();
+		await expect(dialog.locator('.lb-counter')).toHaveText('1 / 2');
+
+		// Wraps backward via Previous button and returns via ArrowRight
+		await dialog.getByRole('button', { name: 'Previous image' }).click();
+		await expect(dialog.locator('.lb-counter')).toHaveText('2 / 2');
+		await page.keyboard.press('ArrowRight');
+		await expect(dialog.locator('.lb-counter')).toHaveText('1 / 2');
+
+		// Clicking the expanded image toggles zoom to original 1:1 size (1600px) and back to frame size
+		const imgBtn = dialog.locator('button.lb-img-btn');
+		const lbImg = dialog.locator('img.lb-img');
+		const viewport = dialog.locator('.lb-viewport');
+		await expect(imgBtn).toBeEnabled();
+		await expect(imgBtn).toHaveAttribute('aria-pressed', 'false');
+
+		const fitMetrics = await lbImg.evaluate((img: HTMLImageElement) => ({
+			width: Math.round(img.getBoundingClientRect().width),
+			naturalWidth: img.naturalWidth
+		}));
+		expect(fitMetrics.naturalWidth).toBe(1600);
+		expect(fitMetrics.width).toBeLessThan(1600);
+
+		await imgBtn.click();
+		await expect(imgBtn).toHaveAttribute('aria-pressed', 'true');
+		const zoomedMetrics = await viewport.evaluate((vp) => {
+			const img = vp.querySelector<HTMLImageElement>('img.lb-img');
+			return {
+				imgWidth: img ? Math.round(img.getBoundingClientRect().width) : 0,
+				scrollWidth: vp.scrollWidth,
+				clientWidth: vp.clientWidth
+			};
+		});
+		expect(zoomedMetrics.imgWidth).toBe(1600);
+		expect(zoomedMetrics.scrollWidth).toBeGreaterThan(zoomedMetrics.clientWidth);
+
+		// Another click returns the image cleanly to frame size
+		await imgBtn.click();
+		await expect(imgBtn).toHaveAttribute('aria-pressed', 'false');
+		const returnedMetrics = await viewport.evaluate((vp) => {
+			const img = vp.querySelector<HTMLImageElement>('img.lb-img');
+			return {
+				imgWidth: img ? Math.round(img.getBoundingClientRect().width) : 0,
+				clientWidth: vp.clientWidth
+			};
+		});
+		expect(returnedMetrics.imgWidth).toBeLessThanOrEqual(returnedMetrics.clientWidth);
+
+		// Verify WCAG A/AA and responsive layout on desktop & mobile in light and dark modes
+		for (const tc of [
+			{ name: 'desktop light', viewport: { width: 1280, height: 800 }, scheme: 'light' as const },
+			{ name: 'desktop dark', viewport: { width: 1280, height: 800 }, scheme: 'dark' as const },
+			{ name: 'mobile light', viewport: { width: 390, height: 844 }, scheme: 'light' as const },
+			{ name: 'mobile dark', viewport: { width: 390, height: 844 }, scheme: 'dark' as const }
+		]) {
+			await page.setViewportSize(tc.viewport);
+			await page.emulateMedia({ colorScheme: tc.scheme });
+
+			const box = await dialog.boundingBox();
+			expect(box, `dialog visible in ${tc.name}`).not.toBeNull();
+			if (box) {
+				expect(box.x, `dialog left in ${tc.name}`).toBeGreaterThanOrEqual(0);
+				expect(box.x + box.width, `dialog right in ${tc.name}`).toBeLessThanOrEqual(
+					tc.viewport.width + 1
+				);
+			}
+
+			if (tc.viewport.width <= 420) {
+				// On mobile, prev/next buttons sit below the image viewport without overlapping it
+				const vpBox = await viewport.boundingBox();
+				const nextBox = await dialog.getByRole('button', { name: 'Next image' }).boundingBox();
+				expect(vpBox && nextBox).toBeTruthy();
+				if (vpBox && nextBox) {
+					expect(nextBox.y).toBeGreaterThanOrEqual(vpBox.y + vpBox.height - 2);
+				}
+
+				// Click-to-zoom also expands to 1600px original size and toggles back on mobile
+				await imgBtn.click();
+				await expect(imgBtn).toHaveAttribute('aria-pressed', 'true');
+				const mobileZoomedWidth = await lbImg.evaluate((img) =>
+					Math.round(img.getBoundingClientRect().width)
+				);
+				expect(mobileZoomedWidth).toBe(1600);
+				await imgBtn.click();
+				await expect(imgBtn).toHaveAttribute('aria-pressed', 'false');
+			}
+
+			const pageOverflow = await page.evaluate(
+				() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+			);
+			expect(pageOverflow, `page overflow in ${tc.name}`).toBeLessThanOrEqual(0);
+
+			const axe = await new AxeBuilder({ page })
+				.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+				.analyze();
+			expect(axe.violations, `Axe violations on gallery lightbox (${tc.name})`).toEqual([]);
+		}
+
+		// On large desktop viewports the lightbox scales generously with the viewport (no cramped max-width cap)
+		await page.setViewportSize({ width: 1920, height: 1080 });
+		await page.emulateMedia({ colorScheme: 'dark' });
+		const largeBox = await dialog.boundingBox();
+		expect(largeBox).not.toBeNull();
+		if (largeBox) {
+			expect(largeBox.width).toBeGreaterThan(1700);
+			expect(largeBox.height).toBeGreaterThan(900);
+		}
+
+		// Closing the lightbox in dark mode never leaves a browser focus outline stripe on <main tabindex="-1">
+		await dialog.getByRole('button', { name: 'Close' }).click();
+		await expect(dialog).toHaveCount(0);
+		const stageOutline = await page.locator('main.right-stage').evaluate((el) => {
+			el.focus();
+			const s = getComputedStyle(el);
+			return { style: s.outlineStyle, width: s.outlineWidth };
+		});
+		expect(stageOutline).toEqual({ style: 'none', width: '0px' });
+
+		// Verify Finnish copy on /fi/projects
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.emulateMedia({ colorScheme: 'light' });
+
+		await page.goto('/fi/projects');
+		await expect(
+			page.locator('button.media-trigger').first().locator('.media-caption')
+		).toContainText('Päivittäinen pelilauta');
+		await page.locator('button.media-trigger').first().click();
+		await expect(dialog.getByRole('button', { name: 'Seuraava kuva' })).toBeVisible();
+		await expect(dialog.getByRole('button', { name: 'Edellinen kuva' })).toBeVisible();
+		await expect(
+			dialog.getByRole('button', { name: 'Suurenna alkuperäiseen kokoon', exact: true })
+		).toBeVisible();
+	} finally {
+		await page.goto('/admin/projects');
+		const card = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+		let remaining = await card.locator('.img-card').count();
+		while (remaining > 0) {
+			await card
+				.locator('.img-card')
+				.first()
+				.getByRole('button', { name: /Remove/i })
+				.click();
+			await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
+			await expect(card.locator('.img-card')).toHaveCount(remaining - 1);
+			remaining -= 1;
+		}
 	}
 });

@@ -122,6 +122,10 @@ onNavigate((navigation) => {
 		view-transition-name: stage-pane;
 	}
 
+	.right-stage:focus {
+		outline: 0;
+	}
+
 	.stage-inner {
 		max-inline-size: 50rem;
 		inline-size: 100%;

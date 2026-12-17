@@ -52,6 +52,12 @@ export const UI_COPY = {
 			empty: 'No published projects yet.',
 			stackLabel: 'Built with'
 		},
+		lightbox: {
+			previous: 'Previous image',
+			next: 'Next image',
+			zoomIn: 'Zoom to original size',
+			zoomOut: 'Fit to frame'
+		},
 		stack: {
 			heading: 'Tools I reach for—and why'
 		},
@@ -146,6 +152,12 @@ export const UI_COPY = {
 			galleryHint: 'Klikkaa kuvaa avataksesi suurennoksen',
 			empty: 'Ei julkaistuja projekteja vielä.',
 			stackLabel: 'Toteutettu näillä'
+		},
+		lightbox: {
+			previous: 'Edellinen kuva',
+			next: 'Seuraava kuva',
+			zoomIn: 'Suurenna alkuperäiseen kokoon',
+			zoomOut: 'Sovita kehykseen'
 		},
 		stack: {
 			heading: 'Työkalut joihin luotan — ja miksi'

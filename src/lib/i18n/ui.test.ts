@@ -41,6 +41,18 @@ describe('UI_COPY and locale helpers', () => {
 		expect(UI_COPY.fi.seo.projectsPrefix).toBe('Projektit');
 		expect(UI_COPY.en.seo.contactPrefix).toBe('Message');
 		expect(UI_COPY.fi.seo.contactPrefix).toBe('Viesti');
+		expect(UI_COPY.en.lightbox).toEqual({
+			previous: 'Previous image',
+			next: 'Next image',
+			zoomIn: 'Zoom to original size',
+			zoomOut: 'Fit to frame'
+		});
+		expect(UI_COPY.fi.lightbox).toEqual({
+			previous: 'Edellinen kuva',
+			next: 'Seuraava kuva',
+			zoomIn: 'Suurenna alkuperäiseen kokoon',
+			zoomOut: 'Sovita kehykseen'
+		});
 	});
 
 	it('maps and switches EN/FI paths symmetrically', () => {

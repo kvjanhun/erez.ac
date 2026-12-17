@@ -1,17 +1,43 @@
 <script lang="ts">
-import ImageLightbox, { type LightboxImage } from '$lib/components/ImageLightbox.svelte';
+import ImageLightbox from '$lib/components/ImageLightbox.svelte';
 import TechStack from '$lib/components/TechStack.svelte';
+import type { LightboxImage } from '$lib/components/lightbox';
 import { UI_COPY, pickLocale } from '$lib/i18n/ui';
 import ArrowUpRightIcon from '~icons/hugeicons/arrow-up-right-01';
 import MaximizeIcon from '~icons/hugeicons/maximize-01';
 import type { PageData } from './$types';
+
+type LightboxSelection =
+	| { kind: 'project'; projectId: string; index: number }
+	| { kind: 'gallery'; index: number };
 
 const { data }: { data: PageData } = $props();
 const copy = $derived(UI_COPY[data.locale]);
 const projects = $derived(data.content.projects);
 const gallery = $derived(data.content.gallery);
 
-let activeImage = $state<LightboxImage | null>(null);
+let selection = $state<LightboxSelection | null>(null);
+
+const lightboxItems = $derived.by<LightboxImage[]>(() => {
+	const active = selection;
+	if (!active) return [];
+	if (active.kind === 'project') {
+		const project = projects.find((p) => p.id === active.projectId);
+		if (!project) return [];
+		return project.images.map((img) => ({
+			title: project.title,
+			caption: pickLocale(img.caption, data.locale),
+			url: img.url,
+			alt: pickLocale(img.alt, data.locale)
+		}));
+	}
+	return gallery.map((item) => ({
+		title: pickLocale(item.title, data.locale),
+		caption: pickLocale(item.caption, data.locale),
+		url: item.url,
+		alt: pickLocale(item.title, data.locale)
+	}));
+});
 </script>
 
 <section class="stage-stack">
@@ -22,29 +48,29 @@ let activeImage = $state<LightboxImage | null>(null);
 			<article class="stage-card stage-card-flush showcase-card">
 				{#if project.images.length > 0}
 					<div class="media-grid" class:multi={project.images.length > 1}>
-						{#each project.images as img (img.id)}
+						{#each project.images as img, idx (img.id)}
+							{@const caption = pickLocale(img.caption, data.locale)}
+							{@const alt = pickLocale(img.alt, data.locale)}
 							<button
 								type="button"
 								class="media-trigger"
 								onclick={() => {
-									activeImage = {
-										title: project.title,
-										caption: pickLocale(img.caption, data.locale),
-										url: img.url,
-										alt: pickLocale(img.alt, data.locale)
-									};
+									selection = { kind: 'project', projectId: project.id, index: idx };
 								}}
 							>
 								<img
 									src={img.url}
-									alt={pickLocale(img.alt, data.locale)}
+									{alt}
 									loading="lazy"
 									class="project-photo"
 								/>
-								<span class="zoom-chip">
-									<MaximizeIcon width={12} height={12} aria-hidden="true" />
-									{copy.projects.expand}
+								<span class="media-bar">
+									<span class="media-caption">{caption}</span>
+									<span class="media-expand" aria-hidden="true">
+										<MaximizeIcon width={13} height={13} />
+									</span>
 								</span>
+								<span class="visually-hidden"> — {copy.projects.expand}</span>
 							</button>
 						{/each}
 					</div>
@@ -128,26 +154,23 @@ let activeImage = $state<LightboxImage | null>(null);
 			</div>
 
 			<div class="gallery-strip">
-				{#each gallery as item (item.id)}
+				{#each gallery as item, idx (item.id)}
+					{@const title = pickLocale(item.title, data.locale)}
 					<button
 						type="button"
 						class="gallery-tile"
 						onclick={() => {
-							activeImage = {
-								title: pickLocale(item.title, data.locale),
-								caption: pickLocale(item.caption, data.locale),
-								url: item.url,
-								alt: pickLocale(item.title, data.locale)
-							};
+							selection = { kind: 'gallery', index: idx };
 						}}
 					>
-						<img
-							src={item.url}
-							alt={pickLocale(item.title, data.locale)}
-							loading="lazy"
-							class="gallery-img"
-						/>
-						<span class="gallery-cap">{pickLocale(item.title, data.locale)}</span>
+						<img src={item.url} alt={title} loading="lazy" class="gallery-img" />
+						<span class="media-bar gallery-bar">
+							<span class="gallery-cap">{title}</span>
+							<span class="media-expand" aria-hidden="true">
+								<MaximizeIcon width={12} height={12} />
+							</span>
+						</span>
+						<span class="visually-hidden"> — {copy.projects.expand}</span>
 					</button>
 				{/each}
 			</div>
@@ -155,7 +178,25 @@ let activeImage = $state<LightboxImage | null>(null);
 	{/if}
 </section>
 
-<ImageLightbox image={activeImage} closeLabel={copy.close} onClose={() => (activeImage = null)} />
+<ImageLightbox
+	items={lightboxItems}
+	index={selection ? selection.index : null}
+	labels={{
+		close: copy.close,
+		previous: copy.lightbox.previous,
+		next: copy.lightbox.next,
+		zoomIn: copy.lightbox.zoomIn,
+		zoomOut: copy.lightbox.zoomOut
+	}}
+	onIndexChange={(nextIndex) => {
+		if (selection) {
+			selection = { ...selection, index: nextIndex };
+		}
+	}}
+	onClose={() => {
+		selection = null;
+	}}
+/>
 
 <style>
 	.empty-msg {
@@ -177,7 +218,7 @@ let activeImage = $state<LightboxImage | null>(null);
 	}
 
 	.media-grid.multi {
-		grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+		grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
 	}
 
 	.media-trigger {
@@ -192,25 +233,108 @@ let activeImage = $state<LightboxImage | null>(null);
 		overflow: hidden;
 	}
 
-	.project-photo {
+	.media-trigger:focus-visible,
+	.gallery-tile:focus-visible {
+		outline-offset: -3px;
+	}
+
+	.project-photo,
+	.gallery-img {
 		inline-size: 100%;
 		block-size: 100%;
 		object-fit: cover;
 	}
 
-	.zoom-chip {
+	.media-bar {
 		position: absolute;
-		inset-block-end: 0.75rem;
-		inset-inline-end: 0.75rem;
+		inset-inline: 0;
+		inset-block-end: 0;
+		z-index: 1;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem;
+		padding: 2rem 0.75rem 0.65rem;
+		background: linear-gradient(
+			to top,
+			rgba(10, 12, 16, 0.86) 0%,
+			rgba(10, 12, 16, 0.6) 58%,
+			rgba(10, 12, 16, 0) 100%
+		);
+		color: #ffffff;
+		pointer-events: none;
+	}
+
+	.media-caption {
+		min-inline-size: 0;
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		text-align: start;
+		font-family: var(--font-body);
+		font-size: 0.8rem;
+		font-weight: 500;
+		line-height: 1.3;
+		color: #ffffff;
+		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
+	}
+
+	.media-expand {
+		flex-shrink: 0;
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
-		padding: 0.3rem 0.6rem;
+		justify-content: center;
+		inline-size: 1.7rem;
+		block-size: 1.7rem;
 		border-radius: 6px;
-		background: rgba(0, 0, 0, 0.66);
-		color: #ffffff;
-		font-family: var(--font-mono);
-		font-size: 0.68rem;
+		background: rgba(10, 12, 16, 0.62);
+		border: 1px solid rgba(255, 255, 255, 0.24);
+		color: rgba(255, 255, 255, 0.94);
+		backdrop-filter: blur(4px);
+		transition:
+			background-color 0.16s ease,
+			border-color 0.16s ease,
+			color 0.16s ease,
+			transform 0.16s ease,
+			opacity 0.16s ease;
+	}
+
+	@media (hover: hover) {
+		.media-expand {
+			opacity: 0.78;
+		}
+	}
+
+	.media-trigger:hover .media-expand,
+	.media-trigger:focus-visible .media-expand,
+	.gallery-tile:hover .media-expand,
+	.gallery-tile:focus-visible .media-expand {
+		opacity: 1;
+		background: var(--accent);
+		border-color: transparent;
+		color: var(--accent-ink);
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.project-photo,
+		.gallery-img {
+			transition: transform 0.28s ease;
+		}
+
+		.media-trigger:hover .project-photo,
+		.media-trigger:focus-visible .project-photo,
+		.gallery-tile:hover .gallery-img,
+		.gallery-tile:focus-visible .gallery-img {
+			transform: scale(1.03);
+		}
+
+		.media-trigger:hover .media-expand,
+		.media-trigger:focus-visible .media-expand,
+		.gallery-tile:hover .media-expand,
+		.gallery-tile:focus-visible .media-expand {
+			transform: scale(1.06);
+		}
 	}
 
 	.fallback-plate {
@@ -287,8 +411,10 @@ let activeImage = $state<LightboxImage | null>(null);
 
 	.gallery-head {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		align-items: baseline;
+		gap: 0.5rem;
 		font-family: var(--font-mono);
 		font-size: 0.72rem;
 		color: var(--ink-muted);
@@ -303,7 +429,7 @@ let activeImage = $state<LightboxImage | null>(null);
 
 	.gallery-strip {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr));
 		gap: 0.75rem;
 	}
 
@@ -318,29 +444,18 @@ let activeImage = $state<LightboxImage | null>(null);
 		background: var(--surface-recessed);
 	}
 
-	.gallery-tile::after {
-		content: '';
-		position: absolute;
-		inset-inline: 0;
-		inset-block-end: 0;
-		block-size: 46%;
-		background: linear-gradient(to top, rgba(10, 12, 16, 0.78), rgba(10, 12, 16, 0));
-		pointer-events: none;
-	}
-
-	.gallery-img {
-		inline-size: 100%;
-		block-size: 100%;
-		object-fit: cover;
+	.gallery-bar {
+		padding: 1.5rem 0.6rem 0.5rem;
 	}
 
 	.gallery-cap {
-		position: absolute;
-		z-index: 1;
-		inset-inline: 0.6rem;
-		inset-block-end: 0.5rem;
+		min-inline-size: 0;
+		flex: 1;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 		font-family: var(--font-mono);
-		font-size: 0.65rem;
+		font-size: 0.68rem;
 		color: #ffffff;
 		text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 		text-align: start;
