@@ -11,6 +11,8 @@ type LightboxSelection =
 	| { kind: 'project'; projectId: string; index: number }
 	| { kind: 'gallery'; index: number };
 
+const MAX_CARD_IMAGES = 3;
+
 const { data }: { data: PageData } = $props();
 const copy = $derived(UI_COPY[data.locale]);
 const projects = $derived(data.content.projects);
@@ -47,32 +49,42 @@ const lightboxItems = $derived.by<LightboxImage[]>(() => {
 		{#each projects as project (project.id)}
 			<article class="stage-card stage-card-flush showcase-card">
 				{#if project.images.length > 0}
-					<div class="media-grid" class:multi={project.images.length > 1}>
-						{#each project.images as img, idx (img.id)}
-							{@const caption = pickLocale(img.caption, data.locale)}
-							{@const alt = pickLocale(img.alt, data.locale)}
-							<button
-								type="button"
-								class="media-trigger"
-								onclick={() => {
-									selection = { kind: 'project', projectId: project.id, index: idx };
-								}}
-							>
-								<img
-									src={img.url}
-									{alt}
-									loading="lazy"
-									class="project-photo"
-								/>
-								<span class="media-bar">
-									<span class="media-caption">{caption}</span>
-									<span class="media-expand" aria-hidden="true">
-										<MaximizeIcon width={13} height={13} />
+					{@const visibleImages = project.images.slice(0, MAX_CARD_IMAGES)}
+					{@const extraCount = project.images.length - visibleImages.length}
+					<div class="media-frame">
+						<div class="media-grid" data-count={visibleImages.length}>
+							{#each visibleImages as img, idx (img.id)}
+								{@const caption = pickLocale(img.caption, data.locale)}
+								{@const alt = pickLocale(img.alt, data.locale)}
+								{@const showMore = idx === MAX_CARD_IMAGES - 1 && extraCount > 0}
+								<button
+									type="button"
+									class="media-trigger"
+									onclick={() => {
+										selection = { kind: 'project', projectId: project.id, index: idx };
+									}}
+								>
+									<img
+										src={img.url}
+										{alt}
+										loading="lazy"
+										class="project-photo"
+									/>
+									<span class="media-bar">
+										<span class="media-caption">{caption}</span>
+										{#if showMore}
+											<span class="media-more" aria-hidden="true">+{extraCount}</span>
+										{/if}
+										<span class="media-expand" aria-hidden="true">
+											<MaximizeIcon width={13} height={13} />
+										</span>
 									</span>
-								</span>
-								<span class="visually-hidden"> — {copy.projects.expand}</span>
-							</button>
-						{/each}
+									<span class="visually-hidden">
+										— {copy.projects.expand}{#if showMore} (+{extraCount} {copy.projects.moreInGallery}){/if}
+									</span>
+								</button>
+							{/each}
+						</div>
 					</div>
 				{:else}
 					<div class="fallback-plate" aria-hidden="true">
@@ -205,20 +217,31 @@ const lightboxItems = $derived.by<LightboxImage[]>(() => {
 
 	.showcase-card {
 		overflow: visible;
+		min-inline-size: 0;
+	}
+
+	.media-frame {
+		container-type: inline-size;
+		inline-size: 100%;
 	}
 
 	.media-grid {
 		display: grid;
-		grid-template-columns: 1fr;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		background: var(--border);
 		border-start-start-radius: calc(var(--radius-card) - 1px);
 		border-start-end-radius: calc(var(--radius-card) - 1px);
-		overflow: hidden;
+		overflow: clip;
 	}
 
-	.media-grid.multi {
-		grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+	@container (inline-size >= 32rem) {
+		.media-grid[data-count='2'] {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.media-grid[data-count='3'] {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
 	}
 
 	.media-trigger {
@@ -280,6 +303,25 @@ const lightboxItems = $derived.by<LightboxImage[]>(() => {
 		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
 	}
 
+	.media-more {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		block-size: 1.7rem;
+		padding-inline: 0.45rem;
+		border-radius: 6px;
+		background: rgba(10, 12, 16, 0.82);
+		border: 1px solid rgba(255, 255, 255, 0.28);
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		font-weight: 600;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		color: #ffffff;
+		backdrop-filter: blur(4px);
+	}
+
 	.media-expand {
 		flex-shrink: 0;
 		display: inline-flex;
@@ -301,7 +343,26 @@ const lightboxItems = $derived.by<LightboxImage[]>(() => {
 	}
 
 	@media (hover: hover) {
-		.media-expand {
+		.media-more {
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		block-size: 1.7rem;
+		padding-inline: 0.45rem;
+		border-radius: 6px;
+		background: rgba(10, 12, 16, 0.82);
+		border: 1px solid rgba(255, 255, 255, 0.28);
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		font-weight: 600;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
+		color: #ffffff;
+		backdrop-filter: blur(4px);
+	}
+
+	.media-expand {
 			opacity: 0.78;
 		}
 	}

@@ -1053,3 +1053,248 @@ test('project image gallery shows truncated captions with expand icon, cycles im
 		}
 	}
 });
+
+test('project cards always show at most 3 images side-by-side or stacked, and admin can reorder via buttons and drag-and-drop', async ({
+	page
+}) => {
+	const shots = [
+		{
+			name: 'reorder-1.png',
+			buffer: makeSolidPng(800, 500, [34, 48, 66]),
+			altEn: 'Shot One',
+			altFi: 'Kuva Yksi',
+			capEn: 'Caption One',
+			capFi: 'Kuvateksti Yksi'
+		},
+		{
+			name: 'reorder-2.png',
+			buffer: makeSolidPng(800, 500, [184, 63, 26]),
+			altEn: 'Shot Two',
+			altFi: 'Kuva Kaksi',
+			capEn: 'Caption Two',
+			capFi: 'Kuvateksti Kaksi'
+		},
+		{
+			name: 'reorder-3.png',
+			buffer: makeSolidPng(800, 500, [27, 107, 70]),
+			altEn: 'Shot Three',
+			altFi: 'Kuva Kolme',
+			capEn: 'Caption Three',
+			capFi: 'Kuvateksti Kolme'
+		},
+		{
+			name: 'reorder-4.png',
+			buffer: makeSolidPng(800, 500, [110, 82, 160]),
+			altEn: 'Shot Four',
+			altFi: 'Kuva Neljä',
+			capEn: 'Caption Four',
+			capFi: 'Kuvateksti Neljä'
+		}
+	];
+
+	const readAdminAltOrder = async (card: import('@playwright/test').Locator) =>
+		card
+			.locator('.img-card input[name="altEn"]')
+			.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	await page.goto('/admin/projects');
+	const sanakennoCard = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+
+	for (const shot of shots) {
+		const before = await sanakennoCard.locator('.img-card').count();
+		await sanakennoCard.locator('#img-file-sanakenno').setInputFiles({
+			name: shot.name,
+			mimeType: 'image/png',
+			buffer: shot.buffer
+		});
+		await sanakennoCard.locator('#alt-en-sanakenno').fill(shot.altEn);
+		await sanakennoCard.locator('#alt-fi-sanakenno').fill(shot.altFi);
+		await sanakennoCard.locator('#cap-en-sanakenno').fill(shot.capEn);
+		await sanakennoCard.locator('#cap-fi-sanakenno').fill(shot.capFi);
+		await sanakennoCard.getByRole('button', { name: /Upload Image/i }).click();
+		await expect(sanakennoCard.locator('.img-card')).toHaveCount(before + 1);
+	}
+
+	try {
+		const imgCards = sanakennoCard.locator('.img-card');
+		await expect(imgCards).toHaveCount(4);
+		await expect(imgCards.nth(0).locator('.img-pos')).toHaveText('#1');
+		await expect(imgCards.nth(3).locator('.img-pos')).toHaveText('#4');
+		await expect(imgCards.nth(0).locator('button[data-move="up"]')).toBeDisabled();
+		await expect(imgCards.nth(3).locator('button[data-move="down"]')).toBeDisabled();
+		await expect(imgCards.nth(3).locator('.img-slot-tag')).toHaveText('Lightbox only');
+
+		// Button reorder + focus safeguard: moving #2 up moves focus to its Down button at #1
+		const secondUpBtn = imgCards.nth(1).locator('button[data-move="up"]');
+		await secondUpBtn.focus();
+		await page.keyboard.press('Enter');
+		await expect(page.getByRole('status').first()).toContainText(/Reordered images/i);
+		await expect
+			.poll(() => readAdminAltOrder(sanakennoCard))
+			.toEqual(['Shot Two', 'Shot One', 'Shot Three', 'Shot Four']);
+		const focusedLabel = await page.evaluate(
+			() => document.activeElement?.getAttribute('aria-label') ?? ''
+		);
+		expect(focusedLabel).toContain('Move image 1 (Shot Two) down');
+
+		await page.reload();
+		await expect
+			.poll(() => readAdminAltOrder(sanakennoCard))
+			.toEqual(['Shot Two', 'Shot One', 'Shot Three', 'Shot Four']);
+
+		// Pointer drag-and-drop reorder: drag #4's handle above #2
+		await page.setViewportSize({ width: 1280, height: 1200 });
+		const fourthHandle = imgCards.nth(3).locator('[data-drag-handle]');
+		await fourthHandle.scrollIntoViewIfNeeded();
+		const handleBox = await fourthHandle.boundingBox();
+		const targetBox = await imgCards.nth(1).boundingBox();
+		expect(handleBox && targetBox).toBeTruthy();
+		if (handleBox && targetBox) {
+			const startX = handleBox.x + handleBox.width / 2;
+			const startY = handleBox.y + handleBox.height / 2;
+			const endY = targetBox.y + 8;
+			await page.mouse.move(startX, startY);
+			await page.mouse.down();
+			await page.mouse.move(startX, endY, { steps: 12 });
+			await page.mouse.up();
+		}
+		await expect(page.getByRole('status')).toContainText(/Reordered images/i);
+		await expect
+			.poll(() => readAdminAltOrder(sanakennoCard))
+			.toEqual(['Shot Two', 'Shot Four', 'Shot One', 'Shot Three']);
+
+		await page.reload();
+		await expect
+			.poll(() => readAdminAltOrder(sanakennoCard))
+			.toEqual(['Shot Two', 'Shot Four', 'Shot One', 'Shot Three']);
+		await page.setViewportSize({ width: 1280, height: 800 });
+
+		// Admin WCAG A/AA & overflow checks with populated reorder controls
+		for (const viewport of [
+			{ width: 1280, height: 800 },
+			{ width: 390, height: 844 }
+		]) {
+			await page.setViewportSize(viewport);
+			for (const colorScheme of ['light', 'dark'] as const) {
+				await page.emulateMedia({ colorScheme });
+				const axe = await new AxeBuilder({ page })
+					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+					.analyze();
+				expect(
+					axe.violations,
+					`Axe violations on /admin/projects reorder (${viewport.width}px ${colorScheme})`
+				).toEqual([]);
+				const overflow = await page.evaluate(
+					() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+				);
+				expect(overflow).toBeLessThanOrEqual(0);
+			}
+		}
+
+		// Public /projects card caps visible thumbnails at 3 in rearranged order with +1 badge
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.emulateMedia({ colorScheme: 'light' });
+		await page.goto('/projects');
+
+		const triggers = page
+			.locator('article.showcase-card', { hasText: 'Sanakenno' })
+			.locator('button.media-trigger');
+		await expect(triggers).toHaveCount(3);
+		const renderedAlts = await triggers
+			.locator('img.project-photo')
+			.evaluateAll((imgs) => imgs.map((img) => img.getAttribute('alt')));
+		expect(renderedAlts).toEqual(['Shot Two', 'Shot Four', 'Shot One']);
+		await expect(triggers.nth(2).locator('.media-more')).toHaveText('+1');
+
+		// Side-by-side (3 in one row) across desktop, narrow 2-pane, and tablet 1-pane viewports
+		for (const vp of [
+			{ width: 1280, height: 800 },
+			{ width: 960, height: 800 },
+			{ width: 768, height: 900 }
+		]) {
+			await page.setViewportSize(vp);
+			const boxes = await Promise.all([
+				triggers.nth(0).boundingBox(),
+				triggers.nth(1).boundingBox(),
+				triggers.nth(2).boundingBox()
+			]);
+			expect(boxes[0] && boxes[1] && boxes[2], `boxes at ${vp.width}px`).toBeTruthy();
+			if (boxes[0] && boxes[1] && boxes[2]) {
+				expect(Math.abs(boxes[0].y - boxes[1].y), `row y 0-1 at ${vp.width}px`).toBeLessThanOrEqual(
+					1
+				);
+				expect(Math.abs(boxes[1].y - boxes[2].y), `row y 1-2 at ${vp.width}px`).toBeLessThanOrEqual(
+					1
+				);
+				expect(boxes[0].x, `order x 0<1 at ${vp.width}px`).toBeLessThan(boxes[1].x);
+				expect(boxes[1].x, `order x 1<2 at ${vp.width}px`).toBeLessThan(boxes[2].x);
+			}
+		}
+
+		// Stacked (1 per row) on mobile
+		await page.setViewportSize({ width: 390, height: 844 });
+		const mobileBoxes = await Promise.all([
+			triggers.nth(0).boundingBox(),
+			triggers.nth(1).boundingBox(),
+			triggers.nth(2).boundingBox()
+		]);
+		expect(mobileBoxes[0] && mobileBoxes[1] && mobileBoxes[2]).toBeTruthy();
+		if (mobileBoxes[0] && mobileBoxes[1] && mobileBoxes[2]) {
+			expect(Math.abs(mobileBoxes[0].x - mobileBoxes[1].x)).toBeLessThanOrEqual(1);
+			expect(Math.abs(mobileBoxes[1].x - mobileBoxes[2].x)).toBeLessThanOrEqual(1);
+			expect(mobileBoxes[0].y).toBeLessThan(mobileBoxes[1].y);
+			expect(mobileBoxes[1].y).toBeLessThan(mobileBoxes[2].y);
+		}
+
+		// Public WCAG A/AA & overflow checks with 3 thumbnails and +1 badge
+		for (const vp of [
+			{ width: 1280, height: 800 },
+			{ width: 390, height: 844 }
+		]) {
+			await page.setViewportSize(vp);
+			for (const colorScheme of ['light', 'dark'] as const) {
+				await page.emulateMedia({ colorScheme });
+				const axe = await new AxeBuilder({ page })
+					.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+					.analyze();
+				expect(
+					axe.violations,
+					`Axe violations on /projects 3-image gallery (${vp.width}px ${colorScheme})`
+				).toEqual([]);
+				const overflow = await page.evaluate(
+					() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+				);
+				expect(overflow).toBeLessThanOrEqual(0);
+			}
+		}
+
+		// Clicking the 3rd thumbnail opens lightbox at 3 / 4 and Next reaches the 4th lightbox-only image
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.emulateMedia({ colorScheme: 'light' });
+		await triggers.nth(2).click();
+		const dialog = page.locator('dialog.lightbox[open]');
+		await expect(dialog.locator('.lb-counter')).toHaveText('3 / 4');
+		await expect(dialog.locator('.lb-cap')).toHaveText('Caption One');
+		await dialog.getByRole('button', { name: 'Next image' }).click();
+		await expect(dialog.locator('.lb-counter')).toHaveText('4 / 4');
+		await expect(dialog.locator('.lb-cap')).toHaveText('Caption Three');
+	} finally {
+		await page.goto('/admin/projects');
+		const card = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+		let remaining = await card.locator('.img-card').count();
+		while (remaining > 0) {
+			await card
+				.locator('.img-card')
+				.first()
+				.getByRole('button', { name: /Remove/i })
+				.click();
+			await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
+			await expect(card.locator('.img-card')).toHaveCount(remaining - 1);
+			remaining -= 1;
+		}
+	}
+});

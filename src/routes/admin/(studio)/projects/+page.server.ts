@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { isExactIdPermutation } from '$lib/components/admin/image-order';
 import { projectSchema, slugIdSchema } from '$lib/schemas/content';
 import {
 	parseTechStackFields,
 	projectFormSchema,
-	projectImageMetadataSchema
+	projectImageMetadataSchema,
+	projectImageOrderSchema
 } from '$lib/schemas/forms';
 import { requireAdmin } from '$lib/server/auth/session';
 import { getAdminRequestSite } from '$lib/server/content/admin-request';
@@ -254,6 +256,58 @@ export const actions: Actions = {
 			await notifySearchEngines(['/projects']);
 		}
 		return { saved: `Updated image details for "${project.title}".` };
+	},
+
+	reorderImages: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const parsed = projectImageOrderSchema.safeParse({
+			projectId: String(fd.get('projectId') ?? ''),
+			imageIds: fd.getAll('imageId').map((v) => String(v).trim())
+		});
+		if (!parsed.success) {
+			return fail(400, {
+				error: parsed.error.issues[0]?.message ?? 'Invalid image order.'
+			});
+		}
+
+		const { projectId, imageIds } = parsed.data;
+		const site = await getFreshSiteContent();
+		const project = site.projects.find((p) => p.id === projectId);
+		if (!project) return fail(404, { error: 'Project not found.' });
+
+		if (
+			!isExactIdPermutation(
+				project.images.map((img) => img.id),
+				imageIds
+			)
+		) {
+			return fail(409, {
+				error: 'Project images changed; please reload and try again.'
+			});
+		}
+
+		if (project.images.every((img, idx) => img.id === imageIds[idx])) {
+			return { saved: `Reordered images for "${project.title}".` };
+		}
+
+		const byId = new Map(project.images.map((img) => [img.id, img]));
+		const images = imageIds.flatMap((id) => {
+			const img = byId.get(id);
+			return img ? [img] : [];
+		});
+		const updated = projectSchema.parse({
+			...project,
+			images,
+			updatedAt: new Date().toISOString()
+		});
+
+		await getContentStore().saveProject(updated);
+		invalidateContentCache();
+		if (site.profile.sections.projects && project.published) {
+			await notifySearchEngines(['/projects']);
+		}
+		return { saved: `Reordered images for "${project.title}".` };
 	},
 
 	removeImage: async ({ request, locals }) => {

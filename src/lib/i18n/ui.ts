@@ -47,6 +47,7 @@ export const UI_COPY = {
 		},
 		projects: {
 			expand: 'Expand',
+			moreInGallery: 'more in lightbox',
 			galleryHeading: 'Visual Gallery',
 			galleryHint: 'Click any image to inspect',
 			empty: 'No published projects yet.',
@@ -148,6 +149,7 @@ export const UI_COPY = {
 		},
 		projects: {
 			expand: 'Suurenna',
+			moreInGallery: 'lisää suurennoksessa',
 			galleryHeading: 'Kuvagalleria',
 			galleryHint: 'Klikkaa kuvaa avataksesi suurennoksen',
 			empty: 'Ei julkaistuja projekteja vielä.',

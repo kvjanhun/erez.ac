@@ -119,6 +119,16 @@ export const projectImageMetadataSchema = z.object({
 });
 export type ProjectImageMetadataInput = z.infer<typeof projectImageMetadataSchema>;
 
+export const projectImageOrderSchema = z.object({
+	projectId: projectSchema.shape.id,
+	imageIds: z
+		.array(z.string().trim().min(1, 'Missing image ID.'))
+		.min(1, 'At least one image is required.')
+		.max(6, 'Maximum of 6 images per project.')
+		.refine((ids) => new Set(ids).size === ids.length, 'Duplicate image IDs are not allowed.')
+});
+export type ProjectImageOrderInput = z.infer<typeof projectImageOrderSchema>;
+
 export const galleryFormSchema = z.object({
 	titleEn: z.string().trim().min(1, 'English title is required'),
 	titleFi: z.string().trim().min(1, 'Finnish title is required'),

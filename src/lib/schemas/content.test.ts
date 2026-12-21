@@ -16,6 +16,7 @@ import {
 	profileToFormData,
 	projectFormSchema,
 	projectImageMetadataSchema,
+	projectImageOrderSchema,
 	stackGroupFormSchema
 } from './forms';
 
@@ -232,6 +233,43 @@ describe('content & contact Zod schemas', () => {
 				altFi: 'FI alt',
 				captionEn: 'EN cap',
 				captionFi: 'FI cap'
+			}).success
+		).toBe(false);
+	});
+
+	it('validates project image reorder payloads cleanly', () => {
+		expect(
+			projectImageOrderSchema.safeParse({
+				projectId: 'sanakenno',
+				imageIds: ['img-2', 'img-1', 'img-3']
+			}).success
+		).toBe(true);
+
+		expect(
+			projectImageOrderSchema.safeParse({
+				projectId: 'sanakenno',
+				imageIds: []
+			}).success
+		).toBe(false);
+
+		expect(
+			projectImageOrderSchema.safeParse({
+				projectId: 'sanakenno',
+				imageIds: ['img-1', 'img-1']
+			}).success
+		).toBe(false);
+
+		expect(
+			projectImageOrderSchema.safeParse({
+				projectId: 'sanakenno',
+				imageIds: ['1', '2', '3', '4', '5', '6', '7']
+			}).success
+		).toBe(false);
+
+		expect(
+			projectImageOrderSchema.safeParse({
+				projectId: 'Invalid Slug!',
+				imageIds: ['img-1']
 			}).success
 		).toBe(false);
 	});
