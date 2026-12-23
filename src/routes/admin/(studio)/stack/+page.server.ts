@@ -1,8 +1,9 @@
+import { reorderByDirection } from '$lib/components/admin/image-order';
 import { slugIdSchema, stackGroupSchema } from '$lib/schemas/content';
 import { stackGroupFormSchema } from '$lib/schemas/forms';
 import { requireAdmin } from '$lib/server/auth/session';
-import { getAdminRequestSite } from '$lib/server/content/admin-request';
 import {
+	getCachedSiteContent,
 	getContentStore,
 	getFreshSiteContent,
 	invalidateContentCache
@@ -47,7 +48,7 @@ function parseStackGroupForm(fd: FormData) {
 
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAdmin(locals);
-	const { stack } = await getAdminRequestSite(locals);
+	const { stack } = await getCachedSiteContent();
 	return { stack };
 };
 
@@ -68,8 +69,10 @@ export const actions: Actions = {
 			});
 		}
 
+		const nextSortOrder = site.stack.reduce((max, g) => Math.max(max, g.sortOrder), -1) + 1;
 		const validated = stackGroupSchema.parse({
 			...parsed.data,
+			sortOrder: fd.has('sortOrder') ? parsed.data.sortOrder : nextSortOrder,
 			updatedAt: new Date().toISOString()
 		});
 
@@ -90,12 +93,14 @@ export const actions: Actions = {
 		}
 
 		const site = await getFreshSiteContent();
-		if (!site.stack.some((g) => g.id === parsed.data.id)) {
+		const existing = site.stack.find((g) => g.id === parsed.data.id);
+		if (!existing) {
 			return fail(404, { error: 'Stack layer not found.' });
 		}
 
 		const validated = stackGroupSchema.parse({
 			...parsed.data,
+			sortOrder: fd.has('sortOrder') ? parsed.data.sortOrder : existing.sortOrder,
 			updatedAt: new Date().toISOString()
 		});
 
@@ -105,6 +110,36 @@ export const actions: Actions = {
 			await notifySearchEngines(['/stack']);
 		}
 		return { saved: `Saved stack group "${validated.category.en}".` };
+	},
+
+	moveGroup: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const parsedId = slugIdSchema.safeParse(String(fd.get('id') ?? ''));
+		const direction = String(fd.get('direction') ?? '');
+		if (!parsedId.success || (direction !== 'up' && direction !== 'down')) {
+			return fail(400, { error: 'Invalid stack layer move request.' });
+		}
+
+		const site = await getFreshSiteContent();
+		const reordered = reorderByDirection(site.stack, parsedId.data, direction);
+		if (!reordered) {
+			return fail(400, { error: 'Stack layer cannot be moved further in that direction.' });
+		}
+
+		const prevOrder = new Map(site.stack.map((g) => [g.id, g.sortOrder]));
+		const nowIso = new Date().toISOString();
+		const changed = reordered.filter((g) => prevOrder.get(g.id) !== g.sortOrder);
+		const store = getContentStore();
+		await Promise.all(
+			changed.map((g) => store.saveStackGroup(stackGroupSchema.parse({ ...g, updatedAt: nowIso })))
+		);
+		invalidateContentCache();
+		if (site.profile.sections.stack) {
+			await notifySearchEngines(['/stack']);
+		}
+		const moved = reordered.find((g) => g.id === parsedId.data);
+		return { saved: `Reordered stack group "${moved?.category.en ?? parsedId.data}".` };
 	},
 
 	deleteGroup: async ({ request, locals }) => {

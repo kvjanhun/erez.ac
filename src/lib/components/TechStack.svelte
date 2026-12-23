@@ -15,16 +15,36 @@ interface Props {
 }
 
 const { label, items, icons }: Props = $props();
+let listEl = $state<HTMLUListElement | undefined>();
+let edgeByIcon = $state<Record<string, 'start' | 'end' | undefined>>({});
+
 const visible = $derived(
 	items.flatMap((tech) => {
 		const icon = icons[tech.icon];
 		return icon ? [{ tech, icon }] : [];
 	})
 );
+
+function alignTooltip(iconKey: string, el: HTMLElement) {
+	if (!listEl) return;
+	const listRect = listEl.getBoundingClientRect();
+	const itemRect = el.getBoundingClientRect();
+	const approxHalfWidth = Math.max(48, (el.dataset.name?.length ?? 0) * 4.4 + 14);
+	const center = itemRect.left + itemRect.width / 2;
+	let next: 'start' | 'end' | undefined;
+	if (center - approxHalfWidth < listRect.left) {
+		next = 'start';
+	} else if (center + approxHalfWidth > listRect.right) {
+		next = 'end';
+	}
+	if (edgeByIcon[iconKey] !== next) {
+		edgeByIcon[iconKey] = next;
+	}
+}
 </script>
 
 {#if visible.length > 0}
-	<ul class="tech-stack" aria-label={label}>
+	<ul class="tech-stack" aria-label={label} bind:this={listEl}>
 		{#each visible as { tech, icon } (tech.icon)}
 			<li>
 				<!-- Focusable so the tooltip is reachable by keyboard and dismissible with Escape. -->
@@ -34,8 +54,11 @@ const visible = $derived(
 					role="img"
 					aria-label={tech.name}
 					data-name={tech.name}
+					data-edge={edgeByIcon[tech.icon]}
 					tabindex="0"
 					style={`--brand: light-dark(${icon.lightColor}, ${icon.darkColor})`}
+					onmouseenter={(event) => alignTooltip(tech.icon, event.currentTarget)}
+					onfocus={(event) => alignTooltip(tech.icon, event.currentTarget)}
 					onkeydown={(event) => {
 						if (event.key === 'Escape') event.currentTarget.blur();
 					}}
@@ -107,8 +130,16 @@ const visible = $derived(
 		z-index: 10;
 	}
 
-	.tech-stack li:first-child .tech::after {
+	.tech-stack li:first-child .tech::after,
+	.tech[data-edge='start']::after {
 		inset-inline-start: 0;
+		inset-inline-end: auto;
+		translate: 0;
+	}
+
+	.tech[data-edge='end']::after {
+		inset-inline-start: auto;
+		inset-inline-end: 0;
 		translate: 0;
 	}
 

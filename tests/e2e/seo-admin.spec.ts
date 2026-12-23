@@ -1,6 +1,51 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { deflateSync } from 'node:zlib';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+
+function makeSolidPng(width: number, height: number, rgb: [number, number, number]): Buffer {
+	const crcTable = new Uint32Array(256);
+	for (let n = 0; n < 256; n++) {
+		let c = n;
+		for (let k = 0; k < 8; k++) {
+			c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+		}
+		crcTable[n] = c >>> 0;
+	}
+	const crc32 = (buf: Buffer) => {
+		let c = 0xffffffff;
+		for (const byte of buf) {
+			c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
+		}
+		return (c ^ 0xffffffff) >>> 0;
+	};
+	const chunk = (type: string, data: Buffer) => {
+		const typeBuf = Buffer.from(type, 'ascii');
+		const len = Buffer.alloc(4);
+		len.writeUInt32BE(data.length, 0);
+		const crc = Buffer.alloc(4);
+		crc.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+		return Buffer.concat([len, typeBuf, data, crc]);
+	};
+	const ihdr = Buffer.alloc(13);
+	ihdr.writeUInt32BE(width, 0);
+	ihdr.writeUInt32BE(height, 4);
+	ihdr[8] = 8;
+	ihdr[9] = 2;
+	const row = Buffer.alloc(1 + width * 3);
+	for (let x = 0; x < width; x++) {
+		row[1 + x * 3] = rgb[0];
+		row[1 + x * 3 + 1] = rgb[1];
+		row[1 + x * 3 + 2] = rgb[2];
+	}
+	const raw = Buffer.concat(Array.from({ length: height }, () => row));
+	return Buffer.concat([
+		Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+		chunk('IHDR', ihdr),
+		chunk('IDAT', deflateSync(raw)),
+		chunk('IEND', Buffer.alloc(0))
+	]);
+}
 
 test('SEO endpoints, per-route metadata, Open Graph, page-scoped JSON-LD, and semantic headings are valid', async ({
 	request,
@@ -49,7 +94,7 @@ test('SEO endpoints, per-route metadata, Open Graph, page-scoped JSON-LD, and se
 			path: '/projects',
 			expectedLd: '"@type":"CollectionPage"',
 			expectedTitle: 'Projects — Konsta Janhunen',
-			expectedH1: null
+			expectedH1: 'Projects'
 		},
 		{
 			path: '/stack',
@@ -547,7 +592,7 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	await expect(adaRow).toContainText(xssPayload);
 	await expect(adaRow.getByRole('link', { name: /Reply via Email/i })).toHaveAttribute(
 		'href',
-		/^mailto:ada%40example\.com/
+		/^mailto:ada@example\.com\?subject=Re%3A%20erez\.ac$/
 	);
 
 	// Expanded row also passes WCAG A/AA in both themes
@@ -562,9 +607,10 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	}
 	await page.emulateMedia({ colorScheme: 'light' });
 
-	await adaRow.getByRole('button', { name: /Mark read/i }).click();
-	await expect(page.getByRole('status')).toContainText(/Marked message as read/i);
+	// Expanding Ada's unread row auto-marks it read while keeping the disclosure open
 	await expect(adaRow.getByRole('button', { name: /Mark unread/i })).toBeVisible();
+	await expect(adaRow.locator('details.msg-disclosure')).toHaveAttribute('open', '');
+	await expect(adaRow.locator('.pill-unread')).toHaveCount(0);
 
 	// Status filter separates read vs unread messages
 	await page.getByLabel('Status').selectOption('unread');
@@ -609,12 +655,21 @@ test('contact submissions save to /admin/messages safely, stay private, and enfo
 	await page.getByRole('button', { name: 'Mark selected as read' }).click();
 	await expect(page.getByRole('status')).toContainText(/Marked 1 message as read/i);
 	await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Mark all as unread' })).toBeEnabled();
 
-	// Re-mark Ada unread, then test "Mark all as read"
+	// Bulk mark unread marks all read messages unread, then "Mark all as read" marks them back read
+	await page.getByRole('button', { name: 'Mark all as unread' }).click();
+	await expect(page.getByRole('status')).toContainText(/Marked 2 messages as unread/i);
+	await expect(page.getByRole('button', { name: 'Mark all as unread' })).toBeDisabled();
+	await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeEnabled();
+	await page.getByRole('button', { name: 'Mark all as read' }).click();
+	await expect(page.getByRole('status')).toContainText(/Marked 2 messages as read/i);
+
+	// Manual "Mark unread" inside an already-open disclosure works without auto-read reverting it
 	await adaRow.locator('summary.msg-summary').click();
 	await adaRow.getByRole('button', { name: /Mark unread/i }).click();
 	await expect(page.getByRole('status')).toContainText(/Marked message as unread/i);
-	await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeEnabled();
+	await expect(adaRow.getByRole('button', { name: /Mark read/i })).toBeVisible();
 	await page.getByRole('button', { name: 'Mark all as read' }).click();
 	await expect(page.getByRole('status')).toContainText(/Marked 1 message as read/i);
 
@@ -1157,7 +1212,15 @@ test('project image alt text and captions can be updated after upload and reflec
 	await photoCard.getByRole('button', { name: /Save Photo/i }).click();
 	await expect(page.getByRole('status')).toContainText(/Updated "Updated Desk"/i);
 
-	await photoCard.getByRole('button', { name: /Delete/i }).click();
+	// Gallery tile accessible name announces title once (not duplicated by overlay caption)
+	await page.goto('/projects');
+	await expect(
+		page.getByRole('button', { name: 'Updated Desk — Expand', exact: true })
+	).toBeVisible();
+
+	await page.goto('/admin/gallery');
+	const photoCardAfter = page.locator('article.photo-card').first();
+	await photoCardAfter.getByRole('button', { name: /Delete/i }).click();
 	await expect(page.locator('dialog[open]')).toContainText('Delete "Updated Desk"?');
 	await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
 	await expect(page.getByRole('status')).toContainText(/Removed gallery photo/i);
@@ -1280,4 +1343,420 @@ test('admin can pick tech stack logos from the full catalog and they publish wit
 
 	await page.goto('/projects');
 	await expect(page.locator('.tech-stack .tech')).toHaveCount(4);
+});
+
+test('unsaved admin edits survive sibling refreshes on /admin, /admin/projects, and /admin/stack', async ({
+	page
+}) => {
+	const tinyPng = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+		'base64'
+	);
+
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	// 1. /admin: unsaved profile & highlight edits survive toggling section visibility
+	const stackSwitch = page.getByRole('switch', { name: /Tech Stack/i });
+	await page.locator('#statementEn').fill('Unsaved statement draft');
+	await page.locator('#hl-ten-0').fill('Unsaved highlight title');
+	try {
+		await stackSwitch.click();
+		await expect(page.getByRole('status')).toContainText(/hidden: Tech Stack/i);
+		await expect(page.locator('#statementEn')).toHaveValue('Unsaved statement draft');
+		await expect(page.locator('#hl-ten-0')).toHaveValue('Unsaved highlight title');
+	} finally {
+		if (!(await stackSwitch.isChecked())) {
+			await stackSwitch.click();
+			await expect(page.getByRole('status')).toContainText(/All public sections are visible/i);
+		}
+	}
+
+	// 2. /admin/projects: unsaved project title/summary survive uploading & reordering images
+	await page.goto('/admin/projects');
+	const card = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+	await card.locator('#title-sanakenno').fill('Unsaved Sanakenno Title');
+	await card.locator('#sum-en-sanakenno').fill('Unsaved English summary draft');
+
+	try {
+		for (const label of ['Draft Shot A', 'Draft Shot B']) {
+			const before = await card.locator('.img-card').count();
+			await card.locator('#img-file-sanakenno').setInputFiles({
+				name: `${label.toLowerCase().replace(/\s+/g, '-')}.png`,
+				mimeType: 'image/png',
+				buffer: tinyPng
+			});
+			await card.locator('#alt-en-sanakenno').fill(label);
+			await card.locator('#alt-fi-sanakenno').fill(label);
+			await card.locator('#cap-en-sanakenno').fill(label);
+			await card.locator('#cap-fi-sanakenno').fill(label);
+			await card.getByRole('button', { name: /Upload Image/i }).click();
+			await expect(card.locator('.img-card')).toHaveCount(before + 1);
+		}
+
+		await expect(card.locator('#title-sanakenno')).toHaveValue('Unsaved Sanakenno Title');
+		await expect(card.locator('#sum-en-sanakenno')).toHaveValue('Unsaved English summary draft');
+
+		await card.locator('.img-card').nth(1).locator('button[data-move="up"]').click();
+		await expect(page.getByRole('status')).toContainText(/Reordered images/i);
+		await expect(card.locator('#title-sanakenno')).toHaveValue('Unsaved Sanakenno Title');
+		await expect(card.locator('#sum-en-sanakenno')).toHaveValue('Unsaved English summary draft');
+	} finally {
+		let remaining = await card.locator('.img-card').count();
+		while (remaining > 0) {
+			await card
+				.locator('.img-card')
+				.first()
+				.getByRole('button', { name: /Remove/i })
+				.click();
+			await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
+			await expect(card.locator('.img-card')).toHaveCount(remaining - 1);
+			remaining -= 1;
+		}
+	}
+
+	// 3. /admin/stack: saving layer 1 preserves unsaved edits in layer 2
+	await page.goto('/admin/stack');
+	const cards = page.locator('article.card');
+	const secondCatInput = cards.nth(1).locator('input[name="categoryEn"]');
+	await secondCatInput.fill('Unsaved Second Layer');
+	await cards
+		.nth(0)
+		.getByRole('button', { name: /Save Layer/i })
+		.click();
+	await expect(page.getByRole('status')).toContainText(/Saved stack group/i);
+	await expect(secondCatInput).toHaveValue('Unsaved Second Layer');
+});
+
+test('/admin/messages handles 500 and 403 action errors inline without losing filters or selections', async ({
+	page
+}) => {
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	const dataFile = 'data/playwright-test.json';
+	const beforeJson = readFileSync(dataFile, 'utf8');
+	const parsed = JSON.parse(beforeJson) as { messages?: Record<string, unknown>[] };
+	const nowIso = new Date().toISOString();
+	parsed.messages = [
+		...(parsed.messages ?? []),
+		{
+			id: 'msg-err-test-1',
+			name: 'Grace Hopper',
+			contact: 'grace@example.com',
+			contactType: 'email',
+			message: 'Testing resilient error handling in admin inbox.',
+			locale: 'en',
+			createdAt: nowIso,
+			read: false
+		}
+	];
+	writeFileSync(dataFile, JSON.stringify(parsed, null, 2));
+
+	try {
+		await page.goto('/admin/messages');
+
+		await page.locator('#msg-search').fill('Grace');
+		await page.locator('#select-msg-msg-err-test-1').check();
+		await expect(page.locator('#select-msg-msg-err-test-1')).toBeChecked();
+
+		// Simulate 403 CSRF JSON error on bulkMarkRead
+		await page.route('**/admin/messages?/bulkMarkRead*', async (route) => {
+			await route.fulfill({
+				status: 403,
+				contentType: 'application/json',
+				body: JSON.stringify({ message: 'Cross-site POST form submissions are forbidden' })
+			});
+		});
+		await page.getByRole('button', { name: /Mark selected as read/i }).click();
+		await expect(page.getByRole('alert')).toContainText(/Cross-site POST form submissions/i);
+		await expect(page.locator('#msg-search')).toHaveValue('Grace');
+		await expect(page.locator('#select-msg-msg-err-test-1')).toBeChecked();
+		await page.unroute('**/admin/messages?/bulkMarkRead*');
+
+		// Simulate 500 server error when expanding an unread row triggers auto-read
+		await page.route('**/admin/messages?/toggleRead*', async (route) => {
+			await route.fulfill({
+				status: 500,
+				contentType: 'application/json',
+				body: JSON.stringify({ type: 'error', status: 500, error: { message: 'Temporary outage' } })
+			});
+		});
+		await page.locator('summary.msg-summary', { hasText: 'Grace Hopper' }).click();
+		await expect(page.getByRole('alert')).toContainText(/Temporary outage/i);
+		await expect(page.locator('#msg-search')).toHaveValue('Grace');
+		await expect(page.locator('#select-msg-msg-err-test-1')).toBeChecked();
+		await page.unroute('**/admin/messages?/toggleRead*');
+	} finally {
+		writeFileSync(dataFile, beforeJson);
+	}
+});
+
+test('/admin top-bar theme toggle switches light and dark cleanly with zero Axe violations', async ({
+	page
+}) => {
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	const themeSwitch = page.locator('header.admin-bar').getByRole('switch', {
+		name: /Toggle color theme/i
+	});
+	await expect(themeSwitch).toBeVisible();
+	await expect(themeSwitch).toHaveAttribute('aria-checked', 'false');
+
+	await themeSwitch.click();
+	await expect(themeSwitch).toHaveAttribute('aria-checked', 'true');
+	const metaDark = await page.locator('meta[name="color-scheme"]').getAttribute('content');
+	expect(metaDark).toBe('dark');
+
+	const axeDark = await new AxeBuilder({ page })
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+		.analyze();
+	expect(axeDark.violations).toEqual([]);
+
+	await themeSwitch.click();
+	await expect(themeSwitch).toHaveAttribute('aria-checked', 'false');
+	const metaBack = await page.locator('meta[name="color-scheme"]').getAttribute('content');
+	expect(metaBack).toBe('light dark');
+
+	const axeLight = await new AxeBuilder({ page })
+		.withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+		.analyze();
+	expect(axeLight.violations).toEqual([]);
+});
+
+test('admin can attach and reorder tech stack on project creation, reorder cards and nested lists, and optimize or keep raw image uploads', async ({
+	page
+}) => {
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	// 1. F2 nested highlights reorder on /admin
+	const firstHlTitleBefore = await page.locator('#hl-ten-0').inputValue();
+	const secondHlTitleBefore = await page.locator('#hl-ten-1').inputValue();
+	try {
+		await page.getByRole('button', { name: 'Move highlight 2 up' }).click();
+		await expect(page.locator('#hl-ten-0')).toHaveValue(secondHlTitleBefore);
+		await expect(page.locator('#hl-ten-1')).toHaveValue(firstHlTitleBefore);
+		await page.getByRole('button', { name: /Publish Profile Changes/i }).click();
+		await expect(page.getByRole('status')).toContainText(/Saved to store/i);
+		await page.reload();
+		await expect(page.locator('#hl-ten-0')).toHaveValue(secondHlTitleBefore);
+	} finally {
+		if ((await page.locator('#hl-ten-0').inputValue()) !== firstHlTitleBefore) {
+			await page.getByRole('button', { name: 'Move highlight 2 up' }).click();
+			await page.getByRole('button', { name: /Publish Profile Changes/i }).click();
+			await expect(page.getByRole('status')).toContainText(/Saved to store/i);
+		}
+	}
+
+	// 2. F1 create project with tech stack + reorder selected tech + F2 moveProject
+	await page.goto('/admin/projects');
+	const createCard = page.locator('article.card', { hasText: 'Add New Project' });
+	const createTech = createCard.locator('fieldset.tech-editor');
+
+	try {
+		await createCard.locator('#new-id').fill('plan4-demo');
+		await createCard.locator('#new-title').fill('Plan 4 Demo');
+		await createCard.locator('#new-en').fill('Demo project created with ordered tech stack.');
+		await createCard.locator('#new-fi').fill('Demoprojekti järjestetyllä teknologiastackilla.');
+
+		for (const techName of ['Docker', 'Svelte']) {
+			await createTech.getByRole('searchbox', { name: /Add technology/i }).fill(techName);
+			await createTech
+				.locator('.tech-results')
+				.getByRole('button', { name: techName, exact: true })
+				.first()
+				.click();
+		}
+		await expect(createTech.locator('.tech-selected li')).toHaveCount(2);
+		// Move Svelte above Docker before creating
+		await createTech.getByRole('button', { name: 'Move Svelte up' }).click();
+		const selectedNames = await createTech
+			.locator('.tech-selected input[name="techName"]')
+			.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
+		expect(selectedNames).toEqual(['Svelte', 'Docker']);
+
+		await createCard.getByRole('button', { name: 'Create Project' }).click();
+		await expect(page.getByRole('status')).toContainText(/Project "Plan 4 Demo" created/i);
+		// Create form tech stack resets cleanly
+		await expect(createTech.locator('.tech-selected li')).toHaveCount(0);
+
+		// Move "Plan 4 Demo" to position #1 (above Sanakenno and any existing draft projects)
+		const demoCard = page.locator('article.card', { hasText: 'Plan 4 Demo' }).first();
+		const posBadge = demoCard.locator('.card-pos');
+		let pos = Number((await posBadge.textContent())?.replace('#', '') ?? '1');
+		while (pos > 1) {
+			await demoCard.getByRole('button', { name: 'Move Plan 4 Demo up' }).click();
+			pos -= 1;
+			await expect(posBadge).toHaveText(`#${pos}`);
+		}
+		await expect(page.getByRole('status')).toContainText(/Reordered project "Plan 4 Demo"/i);
+
+		await page.goto('/projects');
+		const headings = await page
+			.locator('article.showcase-card h2')
+			.evaluateAll((els) => els.map((el) => el.textContent?.trim()));
+		expect(headings[0]).toBe('Plan 4 Demo');
+		const demoTechLabels = await page
+			.locator('article.showcase-card')
+			.first()
+			.locator('ul.tech-stack .tech')
+			.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
+		expect(demoTechLabels).toEqual(['Svelte', 'Docker']);
+
+		// 3. F3 client-side WebP optimization (oversized 2600x1300 PNG -> WebP <= 2400px) & opt-out raw PNG
+		await page.goto('/admin/projects');
+		const demoCardAgain = page.locator('article.card', { hasText: 'Plan 4 Demo' }).first();
+		const bigPng = makeSolidPng(2600, 1300, [42, 92, 140]);
+
+		await demoCardAgain.locator('#img-file-plan4-demo').setInputFiles({
+			name: 'oversized-hero.png',
+			mimeType: 'image/png',
+			buffer: bigPng
+		});
+		await demoCardAgain.locator('#alt-en-plan4-demo').fill('Optimized WebP');
+		await demoCardAgain.locator('#alt-fi-plan4-demo').fill('Optimoitu WebP');
+		await demoCardAgain.locator('#cap-en-plan4-demo').fill('Optimized WebP');
+		await demoCardAgain.locator('#cap-fi-plan4-demo').fill('Optimoitu WebP');
+		await demoCardAgain.getByRole('button', { name: /Upload Image/i }).click();
+		await expect(demoCardAgain.locator('.img-card')).toHaveCount(1);
+
+		const webpSrc = await demoCardAgain
+			.locator('.img-card')
+			.first()
+			.locator('img')
+			.getAttribute('src');
+		expect(webpSrc).toMatch(/\.webp$/);
+		const naturalWidth = await demoCardAgain
+			.locator('.img-card')
+			.first()
+			.locator('img')
+			.evaluate((img: HTMLImageElement) => img.naturalWidth);
+		expect(naturalWidth).toBeLessThanOrEqual(2400);
+		expect(naturalWidth).toBe(2400);
+
+		// Uncheck optimization and upload a raw PNG -> keeps .png extension
+		const optCheckbox = demoCardAgain.getByLabel(/Optimize before upload/i);
+		await expect(optCheckbox).toBeChecked();
+		await optCheckbox.uncheck();
+		await demoCardAgain.locator('#img-file-plan4-demo').setInputFiles({
+			name: 'raw-shot.png',
+			mimeType: 'image/png',
+			buffer: makeSolidPng(400, 250, [180, 60, 40])
+		});
+		await demoCardAgain.locator('#alt-en-plan4-demo').fill('Raw PNG');
+		await demoCardAgain.locator('#alt-fi-plan4-demo').fill('Raaka PNG');
+		await demoCardAgain.locator('#cap-en-plan4-demo').fill('Raw PNG');
+		await demoCardAgain.locator('#cap-fi-plan4-demo').fill('Raaka PNG');
+		await demoCardAgain.getByRole('button', { name: /Upload Image/i }).click();
+		await expect(demoCardAgain.locator('.img-card')).toHaveCount(2);
+
+		const rawSrc = await demoCardAgain
+			.locator('.img-card')
+			.nth(1)
+			.locator('img')
+			.getAttribute('src');
+		expect(rawSrc).toMatch(/\.png$/);
+	} finally {
+		await page.goto('/admin/projects');
+		const cleanupCard = page.locator('article.card', { hasText: 'Plan 4 Demo' });
+		if ((await cleanupCard.count()) > 0) {
+			await cleanupCard
+				.first()
+				.getByRole('button', { name: /Delete project/i })
+				.click();
+			await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
+			await expect(page.getByRole('status')).toContainText(/Deleted project "plan4-demo"/i);
+		}
+	}
+
+	// 4. F2 stack layer & nested entry reordering on /admin/stack
+	await page.goto('/admin/stack');
+	const stackCards = page.locator('article.card');
+	const firstLayerCat = await stackCards.nth(0).locator('input[name="categoryEn"]').inputValue();
+	const secondLayerCat = await stackCards.nth(1).locator('input[name="categoryEn"]').inputValue();
+	try {
+		await stackCards
+			.nth(1)
+			.getByRole('button', { name: `Move ${secondLayerCat} up` })
+			.click();
+		await expect(page.getByRole('status')).toContainText(
+			new RegExp(`Reordered stack group "${secondLayerCat}"`, 'i')
+		);
+		await expect(stackCards.nth(0).locator('input[name="categoryEn"]')).toHaveValue(secondLayerCat);
+
+		// Nested entry reorder inside a multi-entry layer ("Interface")
+		const multiEntryCard = page.locator('article.card', { hasText: '(interface)' });
+		const entry0Before = await multiEntryCard
+			.locator('fieldset .sub-card')
+			.nth(0)
+			.locator('input')
+			.first()
+			.inputValue();
+		const entry1Before = await multiEntryCard
+			.locator('fieldset .sub-card')
+			.nth(1)
+			.locator('input')
+			.first()
+			.inputValue();
+		await multiEntryCard.getByRole('button', { name: 'Move entry 2 up' }).click();
+		await expect(
+			multiEntryCard.locator('fieldset .sub-card').nth(0).locator('input').first()
+		).toHaveValue(entry1Before);
+		// Restore nested entry back before restoring layer order
+		await multiEntryCard.getByRole('button', { name: 'Move entry 2 up' }).click();
+		await expect(
+			multiEntryCard.locator('fieldset .sub-card').nth(0).locator('input').first()
+		).toHaveValue(entry0Before);
+	} finally {
+		const currentFirst = await stackCards.nth(0).locator('input[name="categoryEn"]').inputValue();
+		if (currentFirst !== firstLayerCat) {
+			await stackCards
+				.nth(1)
+				.getByRole('button', { name: `Move ${firstLayerCat} up` })
+				.click();
+			await expect(page.getByRole('status')).toContainText(/Reordered stack group/i);
+		}
+	}
+
+	// 5. F2 gallery photo reordering on /admin/gallery
+	await page.goto('/admin/gallery');
+	try {
+		for (const label of ['Photo Alpha', 'Photo Beta']) {
+			const before = await page.locator('article.photo-card').count();
+			await page.locator('#g-file').setInputFiles({
+				name: `${label.toLowerCase().replace(/\s+/g, '-')}.png`,
+				mimeType: 'image/png',
+				buffer: makeSolidPng(300, 200, [50, 120, 90])
+			});
+			await page.locator('#g-title-en').fill(label);
+			await page.locator('#g-title-fi').fill(label);
+			await page.getByRole('button', { name: /Upload Photo/i }).click();
+			await expect(page.locator('article.photo-card')).toHaveCount(before + 1);
+		}
+
+		const betaCard = page.locator('article.photo-card', { hasText: 'Photo Beta' }).first();
+		await betaCard.getByRole('button', { name: 'Move Photo Beta up' }).click();
+		await expect(page.getByRole('status')).toContainText(/Reordered "Photo Beta"/i);
+		await expect(page.locator('article.photo-card').first()).toContainText('Photo Beta');
+	} finally {
+		await page.goto('/admin/gallery');
+		let remaining = await page.locator('article.photo-card').count();
+		while (remaining > 0) {
+			await page
+				.locator('article.photo-card')
+				.first()
+				.getByRole('button', { name: /^Delete$/i })
+				.click();
+			await page.locator('dialog[open]').getByRole('button', { name: 'Delete' }).click();
+			await expect(page.locator('article.photo-card')).toHaveCount(remaining - 1);
+			remaining -= 1;
+		}
+	}
 });

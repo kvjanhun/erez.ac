@@ -15,6 +15,7 @@ import { Firestore } from '@google-cloud/firestore';
 import { createDefaultContent } from './defaults';
 import { FirestoreMessageStore } from './firestore-messages';
 import type { ContentStore } from './repository';
+import { parseSortedCollection } from './store-helpers';
 
 /**
  * Granular Firestore document layout (no monolithic blob):
@@ -68,38 +69,24 @@ export class FirestoreContentStore implements ContentStore {
 			}
 		}
 
-		const projects: Project[] = [];
-		for (const doc of projectsSnap.docs) {
-			const parsed = projectSchema.safeParse({ ...doc.data(), id: doc.id });
-			if (parsed.success) {
-				projects.push(parsed.data);
-			} else {
-				console.error(`[firestore] skipping invalid projects/${doc.id}:`, parsed.error.issues);
-			}
-		}
-		projects.sort((a, b) => a.sortOrder - b.sortOrder);
-
-		const gallery: GalleryItem[] = [];
-		for (const doc of gallerySnap.docs) {
-			const parsed = galleryItemSchema.safeParse({ ...doc.data(), id: doc.id });
-			if (parsed.success) {
-				gallery.push(parsed.data);
-			} else {
-				console.error(`[firestore] skipping invalid gallery/${doc.id}:`, parsed.error.issues);
-			}
-		}
-		gallery.sort((a, b) => a.sortOrder - b.sortOrder);
-
-		const stack: StackGroup[] = [];
-		for (const doc of stackSnap.docs) {
-			const parsed = stackGroupSchema.safeParse({ ...doc.data(), id: doc.id });
-			if (parsed.success) {
-				stack.push(parsed.data);
-			} else {
-				console.error(`[firestore] skipping invalid stack/${doc.id}:`, parsed.error.issues);
-			}
-		}
-		stack.sort((a, b) => a.sortOrder - b.sortOrder);
+		const projects = parseSortedCollection(
+			projectsSnap.docs.map((doc) => ({ id: doc.id, data: doc.data() })),
+			projectSchema,
+			'firestore',
+			'projects'
+		);
+		const gallery = parseSortedCollection(
+			gallerySnap.docs.map((doc) => ({ id: doc.id, data: doc.data() })),
+			galleryItemSchema,
+			'firestore',
+			'gallery'
+		);
+		const stack = parseSortedCollection(
+			stackSnap.docs.map((doc) => ({ id: doc.id, data: doc.data() })),
+			stackGroupSchema,
+			'firestore',
+			'stack'
+		);
 
 		return { profile, projects, gallery, stack };
 	}
@@ -156,6 +143,10 @@ export class FirestoreContentStore implements ContentStore {
 
 	getMessages(now?: number): Promise<ContactMessage[]> {
 		return this.messages.getMessages(now);
+	}
+
+	getUnreadMessageCount(now?: number): Promise<number> {
+		return this.messages.getUnreadMessageCount(now);
 	}
 
 	saveMessage(message: ContactMessage): Promise<void> {

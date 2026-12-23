@@ -58,3 +58,22 @@ export function isExactIdPermutation(
 	}
 	return true;
 }
+
+/**
+ * Swaps an item one step `'up'` or `'down'` and normalizes `sortOrder` to contiguous `0..N-1`.
+ * Returns `null` when the item is missing or already at the boundary.
+ */
+export function reorderByDirection<T extends { id: string; sortOrder: number }>(
+	items: readonly T[],
+	id: string,
+	direction: 'up' | 'down'
+): T[] | null {
+	const index = items.findIndex((item) => item.id === id);
+	if (index < 0) return null;
+	const targetIndex = direction === 'up' ? index - 1 : index + 1;
+	if (targetIndex < 0 || targetIndex >= items.length) return null;
+	return moveItem(items, index, targetIndex).map((item, sortOrder) => ({
+		...item,
+		sortOrder
+	}));
+}

@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { getConfig } from '$lib/server/env';
+import { MIN_SESSION_SECRET_LENGTH, getConfig } from '$lib/server/env';
 import { type Cookies, error } from '@sveltejs/kit';
 
 export const SESSION_COOKIE_NAME = 'erez_admin_session';
@@ -19,8 +19,8 @@ export function createSessionToken(
 	secret: string,
 	nowSeconds = Math.floor(Date.now() / 1000)
 ): string {
-	if (!secret || secret.length < 16) {
-		throw new Error('SESSION_SECRET must be at least 16 characters');
+	if (!secret || secret.length < MIN_SESSION_SECRET_LENGTH) {
+		throw new Error(`SESSION_SECRET must be at least ${MIN_SESSION_SECRET_LENGTH} characters`);
 	}
 	const payload: AdminSession = {
 		email: email.toLowerCase(),

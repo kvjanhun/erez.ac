@@ -24,9 +24,13 @@ describe('contact sniffing, sanitization & mailto safety', () => {
 		expect(sniffContactType('@')).toBe('other');
 	});
 
-	it('generates safe mailto links only for valid email addresses', () => {
+	it('generates RFC 6068 safe mailto links only for valid email addresses', () => {
 		expect(buildSafeMailtoHref('ada@example.com', 'Re: erez.ac')).toBe(
-			'mailto:ada%40example.com?subject=Re%3A+erez.ac'
+			'mailto:ada@example.com?subject=Re%3A%20erez.ac'
+		);
+		expect(buildSafeMailtoHref('hello@erez.ac')).toBe('mailto:hello@erez.ac');
+		expect(buildSafeMailtoHref('ada+tag@example.com', 'Hello world')).toBe(
+			'mailto:ada%2Btag@example.com?subject=Hello%20world'
 		);
 		expect(buildSafeMailtoHref('javascript:alert(1)')).toBeNull();
 		expect(buildSafeMailtoHref('@ada_dev')).toBeNull();

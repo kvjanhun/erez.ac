@@ -1,9 +1,12 @@
+import { invalidateAll } from '$app/navigation';
 import type { SubmitFunction } from '@sveltejs/kit';
 import { type AdminFeedback, getUnexpectedActionError } from './confirm.svelte';
 
 /**
- * Coalesces rapid switch toggles without letting in-flight `invalidateAll()` responses
- * snap the optimistic checkbox state back before the newest toggle persists.
+ * Coalesces rapid switch toggles and reorder submits without letting in-flight
+ * `invalidateAll()` responses snap optimistic UI state back — and without calling
+ * SvelteKit's `applyAction(success)` focus reset, so keyboard focus stays on the
+ * active switch or move button.
  */
 export function createQueuedToggle(options: {
 	getForm: () => HTMLFormElement | undefined;
@@ -23,7 +26,7 @@ export function createQueuedToggle(options: {
 
 	const enhance: SubmitFunction = () => {
 		saving = true;
-		return async ({ result, update }) => {
+		return async ({ result }) => {
 			const formEl = options.getForm();
 			if (pendingSubmit && formEl) {
 				pendingSubmit = false;
@@ -40,7 +43,9 @@ export function createQueuedToggle(options: {
 
 			let requeued = false;
 			try {
-				await update({ reset: false });
+				if (result.type === 'success') {
+					await invalidateAll();
+				}
 			} finally {
 				const latestForm = options.getForm();
 				if (pendingSubmit && latestForm) {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { isExactIdPermutation } from '$lib/components/admin/image-order';
-import { projectSchema, slugIdSchema } from '$lib/schemas/content';
+import { isExactIdPermutation, reorderByDirection } from '$lib/components/admin/image-order';
+import { type ProjectTech, projectSchema, slugIdSchema } from '$lib/schemas/content';
 import {
 	parseTechStackFields,
 	projectFormSchema,
@@ -8,15 +8,15 @@ import {
 	projectImageOrderSchema
 } from '$lib/schemas/forms';
 import { requireAdmin } from '$lib/server/auth/session';
-import { getAdminRequestSite } from '$lib/server/content/admin-request';
 import {
+	getCachedSiteContent,
 	getContentStore,
 	getFreshSiteContent,
 	invalidateContentCache
 } from '$lib/server/content/repository';
 import { deleteImageAsset, uploadImageAsset } from '$lib/server/media/uploader';
 import { notifySearchEngines } from '$lib/server/seo/indexnow';
-import { isKnownTechIcon, listTechIcons } from '$lib/server/tech-icons';
+import { listTechIcons, normalizeTechIconKey } from '$lib/server/tech-icons';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -36,17 +36,41 @@ function parseProjectForm(fd: FormData) {
 	});
 }
 
-async function findUnknownTech(stack: { icon: string }[]): Promise<string | undefined> {
-	for (const { icon } of stack) {
-		if (!(await isKnownTechIcon(icon))) return icon;
+async function normalizeProjectStack(
+	stack: ProjectTech[]
+): Promise<{ ok: true; stack: ProjectTech[] } | { ok: false; error: string }> {
+	const normalized: ProjectTech[] = [];
+	const seen = new Set<string>();
+	for (const item of stack) {
+		const slug = await normalizeTechIconKey(item.icon);
+		if (!slug) {
+			return { ok: false, error: `Unknown technology icon "${item.icon}".` };
+		}
+		if (seen.has(slug)) {
+			return { ok: false, error: 'Each technology can only be added once.' };
+		}
+		seen.add(slug);
+		normalized.push({ icon: slug, name: item.name });
 	}
-	return undefined;
+	return { ok: true, stack: normalized };
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAdmin(locals);
-	const { projects } = await getAdminRequestSite(locals);
-	return { projects, techCatalog: await listTechIcons() };
+	const [{ projects }, techCatalog] = await Promise.all([getCachedSiteContent(), listTechIcons()]);
+	const normalizedProjects = await Promise.all(
+		projects.map(async (project) => {
+			if (project.stack.length === 0) return project;
+			const stack = await Promise.all(
+				project.stack.map(async (item) => ({
+					...item,
+					icon: (await normalizeTechIconKey(item.icon)) ?? item.icon
+				}))
+			);
+			return { ...project, stack };
+		})
+	);
+	return { projects: normalizedProjects, techCatalog };
 };
 
 export const actions: Actions = {
@@ -67,10 +91,10 @@ export const actions: Actions = {
 		}
 
 		const id = parsed.data.id;
-		const unknownTech = await findUnknownTech(parsed.data.stack);
-		if (unknownTech) {
+		const normalizedStack = await normalizeProjectStack(parsed.data.stack);
+		if (!normalizedStack.ok) {
 			return fail(400, {
-				error: `Unknown technology icon "${unknownTech}".`,
+				error: normalizedStack.error,
 				createErrors: {}
 			});
 		}
@@ -90,7 +114,7 @@ export const actions: Actions = {
 			urlLabel: parsed.data.urlLabel,
 			summary: { en: parsed.data.summaryEn, fi: parsed.data.summaryFi },
 			images: [],
-			stack: parsed.data.stack,
+			stack: normalizedStack.stack,
 			sortOrder: fd.has('sortOrder') ? parsed.data.sortOrder : nextSortOrder,
 			published: parsed.data.published,
 			updatedAt: new Date().toISOString()
@@ -121,10 +145,10 @@ export const actions: Actions = {
 		}
 
 		const id = parsed.data.id;
-		const unknownTech = await findUnknownTech(parsed.data.stack);
-		if (unknownTech) {
+		const normalizedStack = await normalizeProjectStack(parsed.data.stack);
+		if (!normalizedStack.ok) {
 			return fail(400, {
-				error: `Unknown technology icon "${unknownTech}".`,
+				error: normalizedStack.error,
 				projectId: id,
 				fieldErrors: {}
 			});
@@ -142,8 +166,8 @@ export const actions: Actions = {
 			urlLabel: parsed.data.urlLabel,
 			summary: { en: parsed.data.summaryEn, fi: parsed.data.summaryFi },
 			images: existing.images,
-			stack: parsed.data.stack,
-			sortOrder: parsed.data.sortOrder,
+			stack: normalizedStack.stack,
+			sortOrder: fd.has('sortOrder') ? parsed.data.sortOrder : existing.sortOrder,
 			published: parsed.data.published,
 			updatedAt: new Date().toISOString()
 		});
@@ -337,6 +361,36 @@ export const actions: Actions = {
 			await notifySearchEngines(['/projects']);
 		}
 		return { saved: 'Removed project image.' };
+	},
+
+	moveProject: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const parsedId = slugIdSchema.safeParse(String(fd.get('id') ?? ''));
+		const direction = String(fd.get('direction') ?? '');
+		if (!parsedId.success || (direction !== 'up' && direction !== 'down')) {
+			return fail(400, { error: 'Invalid project move request.' });
+		}
+
+		const site = await getFreshSiteContent();
+		const reordered = reorderByDirection(site.projects, parsedId.data, direction);
+		if (!reordered) {
+			return fail(400, { error: 'Project cannot be moved further in that direction.' });
+		}
+
+		const prevOrder = new Map(site.projects.map((p) => [p.id, p.sortOrder]));
+		const nowIso = new Date().toISOString();
+		const changed = reordered.filter((p) => prevOrder.get(p.id) !== p.sortOrder);
+		const store = getContentStore();
+		await Promise.all(
+			changed.map((p) => store.saveProject(projectSchema.parse({ ...p, updatedAt: nowIso })))
+		);
+		invalidateContentCache();
+		if (site.profile.sections.projects && changed.some((p) => p.published)) {
+			await notifySearchEngines(['/projects']);
+		}
+		const moved = reordered.find((p) => p.id === parsedId.data);
+		return { saved: `Reordered project "${moved?.title ?? parsedId.data}".` };
 	},
 
 	deleteProject: async ({ request, locals }) => {

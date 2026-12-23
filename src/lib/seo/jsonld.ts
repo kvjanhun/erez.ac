@@ -1,4 +1,5 @@
 import { pickLocale } from '$lib/i18n/ui';
+import { LICENSES_LASTMOD } from '$lib/notices/licenses';
 import {
 	type GalleryItem,
 	type Locale,
@@ -183,11 +184,11 @@ export function buildJsonLd(input: JsonLdInput): string {
 	} else if (route === '/projects') {
 		const publishedProjects = profile.sections.projects ? projects.filter((p) => p.published) : [];
 		const publishedGallery = profile.sections.projects ? gallery.filter((g) => g.published) : [];
-		const projectsLastmod = maxIsoDate([
-			profile.updatedAt,
+		const projectDates = [
 			...publishedProjects.map((p) => p.updatedAt),
 			...publishedGallery.map((g) => g.updatedAt)
-		]);
+		];
+		const projectsLastmod = projectDates.length > 0 ? maxIsoDate(projectDates) : profile.updatedAt;
 
 		pageNode = {
 			'@type': 'CollectionPage',
@@ -207,10 +208,8 @@ export function buildJsonLd(input: JsonLdInput): string {
 			};
 		}
 	} else if (route === '/stack') {
-		const stackLastmod = maxIsoDate([
-			profile.updatedAt,
-			...(profile.sections.stack ? stack.map((s) => s.updatedAt) : [])
-		]);
+		const stackDates = profile.sections.stack ? stack.map((s) => s.updatedAt) : [];
+		const stackLastmod = stackDates.length > 0 ? maxIsoDate(stackDates) : profile.updatedAt;
 		pageNode = {
 			'@type': 'WebPage',
 			...basePageNode,
@@ -229,7 +228,7 @@ export function buildJsonLd(input: JsonLdInput): string {
 			'@type': 'WebPage',
 			...basePageNode,
 			about: { '@id': `${base}/#person` },
-			dateModified: profile.updatedAt
+			dateModified: route === '/licenses' ? LICENSES_LASTMOD : profile.updatedAt
 		};
 	}
 

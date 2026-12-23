@@ -19,6 +19,7 @@ const {
 	onCancel
 }: Props = $props();
 
+const titleId = $props.id();
 let dialogEl: HTMLDialogElement | undefined = $state();
 let cancelBtn: HTMLButtonElement | undefined = $state();
 
@@ -44,16 +45,25 @@ function handleClose() {
 }
 </script>
 
-<dialog bind:this={dialogEl} class="confirm-dialog" aria-labelledby="confirm-dialog-title" onclose={handleClose}>
-	<div class="confirm-body">
-		<h1 id="confirm-dialog-title" class="confirm-title">{title}</h1>
-		<p class="confirm-msg">{message}</p>
-		<form method="dialog" class="confirm-actions">
-			<button type="submit" value="confirm" class="btn-solid danger-btn">{confirmLabel}</button>
-			<!-- svelte-ignore a11y_autofocus -->
-			<button type="submit" value="cancel" class="btn-ghost" autofocus bind:this={cancelBtn}>{cancelLabel}</button>
-		</form>
-	</div>
+<dialog
+	bind:this={dialogEl}
+	class="confirm-dialog"
+	aria-labelledby={titleId}
+	onclose={handleClose}
+>
+	{#if open}
+		<div class="confirm-body">
+			<h1 id={titleId} class="confirm-title">{title}</h1>
+			<p class="confirm-msg">{message}</p>
+			<form method="dialog" class="confirm-actions">
+				<button type="submit" value="confirm" class="btn-solid danger-btn">{confirmLabel}</button>
+				<!-- svelte-ignore a11y_autofocus -->
+				<button type="submit" value="cancel" class="btn-ghost" autofocus bind:this={cancelBtn}>
+					{cancelLabel}
+				</button>
+			</form>
+		</div>
+	{/if}
 </dialog>
 
 <style>

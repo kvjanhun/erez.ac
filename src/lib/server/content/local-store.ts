@@ -9,11 +9,17 @@ import {
 	type SiteContent,
 	type StackGroup,
 	contactMessageSchema,
-	siteContentSchema
+	galleryItemSchema,
+	profileSchema,
+	projectSchema,
+	safeDocIdSchema,
+	siteContentSchema,
+	stackGroupSchema
 } from '$lib/schemas/content';
 import { z } from 'zod';
 import { createDefaultContent } from './defaults';
 import type { ContentStore } from './repository';
+import { parseSafeIds, sortByOrder, sortMessagesNewestFirst } from './store-helpers';
 
 const localStoreFileSchema = siteContentSchema.extend({
 	messages: z.array(contactMessageSchema).default([])
@@ -50,7 +56,45 @@ export class LocalJsonContentStore implements ContentStore {
 			}
 			throw err;
 		}
-		return localStoreFileSchema.parse(JSON.parse(raw));
+		const rawObj = JSON.parse(raw) as Record<string, unknown>;
+		if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) {
+			throw new Error('Local store JSON must be an object');
+		}
+		const full = localStoreFileSchema.safeParse(rawObj);
+		if (full.success) {
+			return full.data;
+		}
+		// Match FirestoreContentStore per-document resilience if one entry is malformed
+		const defaults = createDefaultContent();
+		const parsedProfile = profileSchema.safeParse(rawObj.profile);
+		const profile = parsedProfile.success ? parsedProfile.data : defaults.profile;
+		if (!parsedProfile.success) {
+			console.error(
+				'[local-store] invalid profile, falling back to default:',
+				parsedProfile.error.issues
+			);
+		}
+		const parseItems = <T>(
+			rawList: unknown,
+			schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+			label: string
+		): T[] => {
+			if (!Array.isArray(rawList)) return [];
+			const out: T[] = [];
+			for (const entry of rawList) {
+				const parsed = schema.safeParse(entry);
+				if (parsed.success) out.push(parsed.data);
+				else console.error(`[local-store] skipping invalid ${label} item:`, parsed.error.issues);
+			}
+			return out;
+		};
+		return {
+			profile,
+			projects: parseItems(rawObj.projects, projectSchema, 'projects'),
+			gallery: parseItems(rawObj.gallery, galleryItemSchema, 'gallery'),
+			stack: parseItems(rawObj.stack, stackGroupSchema, 'stack'),
+			messages: parseItems(rawObj.messages, contactMessageSchema, 'messages')
+		};
 	}
 
 	private async writeAll(content: LocalStoreFile): Promise<void> {
@@ -64,9 +108,9 @@ export class LocalJsonContentStore implements ContentStore {
 			const data = await this.readAll();
 			return {
 				profile: data.profile,
-				projects: [...data.projects].sort((a, b) => a.sortOrder - b.sortOrder),
-				gallery: [...data.gallery].sort((a, b) => a.sortOrder - b.sortOrder),
-				stack: [...data.stack].sort((a, b) => a.sortOrder - b.sortOrder)
+				projects: sortByOrder(data.projects),
+				gallery: sortByOrder(data.gallery),
+				stack: sortByOrder(data.stack)
 			};
 		});
 	}
@@ -92,10 +136,11 @@ export class LocalJsonContentStore implements ContentStore {
 		});
 	}
 
-	deleteProject(id: string): Promise<void> {
+	async deleteProject(id: string): Promise<void> {
+		const docId = safeDocIdSchema.parse(id);
 		return this.enqueue(async () => {
 			const data = await this.readAll();
-			data.projects = data.projects.filter((p) => p.id !== id);
+			data.projects = data.projects.filter((p) => p.id !== docId);
 			await this.writeAll(data);
 		});
 	}
@@ -113,10 +158,11 @@ export class LocalJsonContentStore implements ContentStore {
 		});
 	}
 
-	deleteGalleryItem(id: string): Promise<void> {
+	async deleteGalleryItem(id: string): Promise<void> {
+		const docId = safeDocIdSchema.parse(id);
 		return this.enqueue(async () => {
 			const data = await this.readAll();
-			data.gallery = data.gallery.filter((g) => g.id !== id);
+			data.gallery = data.gallery.filter((g) => g.id !== docId);
 			await this.writeAll(data);
 		});
 	}
@@ -134,10 +180,11 @@ export class LocalJsonContentStore implements ContentStore {
 		});
 	}
 
-	deleteStackGroup(id: string): Promise<void> {
+	async deleteStackGroup(id: string): Promise<void> {
+		const docId = safeDocIdSchema.parse(id);
 		return this.enqueue(async () => {
 			const data = await this.readAll();
-			data.stack = data.stack.filter((s) => s.id !== id);
+			data.stack = data.stack.filter((s) => s.id !== docId);
 			await this.writeAll(data);
 		});
 	}
@@ -150,7 +197,14 @@ export class LocalJsonContentStore implements ContentStore {
 				data.messages = retained;
 				await this.writeAll(data);
 			}
-			return [...retained].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+			return sortMessagesNewestFirst(retained);
+		});
+	}
+
+	getUnreadMessageCount(now = Date.now()): Promise<number> {
+		return this.enqueue(async () => {
+			const data = await this.readAll();
+			return data.messages.filter((m) => !m.read && !isMessageExpired(m.createdAt, now)).length;
 		});
 	}
 
@@ -169,9 +223,11 @@ export class LocalJsonContentStore implements ContentStore {
 	}
 
 	setMessageRead(id: string, read: boolean, now = Date.now()): Promise<boolean> {
+		const parsedId = safeDocIdSchema.safeParse(id);
+		if (!parsedId.success) return Promise.resolve(false);
 		return this.enqueue(async () => {
 			const data = await this.readAll();
-			const idx = data.messages.findIndex((m) => m.id === id);
+			const idx = data.messages.findIndex((m) => m.id === parsedId.data);
 			if (idx < 0) return false;
 			const existing = data.messages[idx];
 			if (!existing) return false;
@@ -188,7 +244,7 @@ export class LocalJsonContentStore implements ContentStore {
 
 	setMessagesRead(ids: string[], read: boolean, now = Date.now()): Promise<number> {
 		return this.enqueue(async () => {
-			const targetIds = new Set(ids.map((id) => id.trim()).filter(Boolean));
+			const targetIds = new Set(parseSafeIds(ids));
 			if (targetIds.size === 0) return 0;
 
 			const data = await this.readAll();
@@ -217,17 +273,18 @@ export class LocalJsonContentStore implements ContentStore {
 		});
 	}
 
-	deleteMessage(id: string): Promise<void> {
+	async deleteMessage(id: string): Promise<void> {
+		const docId = safeDocIdSchema.parse(id);
 		return this.enqueue(async () => {
 			const data = await this.readAll();
-			data.messages = data.messages.filter((m) => m.id !== id);
+			data.messages = data.messages.filter((m) => m.id !== docId);
 			await this.writeAll(data);
 		});
 	}
 
 	deleteMessages(ids: string[]): Promise<number> {
 		return this.enqueue(async () => {
-			const targetIds = new Set(ids.map((id) => id.trim()).filter(Boolean));
+			const targetIds = new Set(parseSafeIds(ids));
 			if (targetIds.size === 0) return 0;
 
 			const data = await this.readAll();

@@ -1,13 +1,12 @@
 <script lang="ts">
-import { browser } from '$app/environment';
+import { createThemeState } from '$lib/client/theme.svelte';
+import CopyEmailButton from '$lib/components/CopyEmailButton.svelte';
 import LightSwitch from '$lib/components/LightSwitch.svelte';
 import { UI_COPY, localePath, pickLocale, stripLocalePrefix, switchLocalePath } from '$lib/i18n/ui';
 import type { Locale, Profile } from '$lib/schemas/content';
 import GithubIcon from '~icons/hugeicons/github';
 import LinkedinIcon from '~icons/hugeicons/linkedin-01';
-import CheckIcon from '~icons/solar/check-circle-line-duotone';
 import CodeIcon from '~icons/solar/code-bold-duotone';
-import CopyIcon from '~icons/solar/copy-line-duotone';
 import LayersIcon from '~icons/solar/layers-minimalistic-bold-duotone';
 import MoonIcon from '~icons/solar/moon-line-duotone';
 import SendIcon from '~icons/solar/plain-bold-duotone';
@@ -30,6 +29,7 @@ const langHref = $derived(switchLocalePath(pathname, targetLocale));
 
 const strippedPath = $derived(stripLocalePrefix(pathname));
 const isOverview = $derived(strippedPath === '/');
+const theme = createThemeState();
 
 function hasProfilePath(url: string): boolean {
 	try {
@@ -80,112 +80,6 @@ const chapters = $derived(
 		}
 	].filter((chapter) => chapter.visible)
 );
-
-let renderedDark = $state(false);
-let copyBtnEl = $state<HTMLButtonElement | undefined>();
-let toastEl = $state<HTMLDivElement | undefined>();
-let toastMessage = $state('');
-let toastError = $state(false);
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-
-function syncThemeFromDom() {
-	if (!browser) return;
-	const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-	const content = meta?.content ?? 'light dark';
-	if (content === 'dark' || content === 'light') {
-		renderedDark = content === 'dark';
-	} else {
-		renderedDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-	}
-}
-
-$effect(() => {
-	syncThemeFromDom();
-	const mq = window.matchMedia('(prefers-color-scheme: dark)');
-	const onMediaChange = () => syncThemeFromDom();
-	const onStorage = (event: StorageEvent) => {
-		if (event.key !== null && event.key !== 'erez-color-scheme') return;
-		const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-		if (meta) {
-			const saved = event.newValue;
-			meta.content = saved === 'light' || saved === 'dark' ? saved : 'light dark';
-		}
-		syncThemeFromDom();
-	};
-	mq.addEventListener('change', onMediaChange);
-	window.addEventListener('storage', onStorage);
-	return () => {
-		mq.removeEventListener('change', onMediaChange);
-		window.removeEventListener('storage', onStorage);
-		clearTimeout(toastTimer);
-	};
-});
-
-$effect(() => {
-	const msg = toastMessage;
-	const el = toastEl;
-	if (!browser || !el) return;
-
-	if (!msg) {
-		if (typeof el.hidePopover === 'function' && el.matches(':popover-open')) {
-			el.hidePopover();
-		}
-		return;
-	}
-
-	if (typeof el.showPopover === 'function' && !el.matches(':popover-open')) {
-		el.showPopover();
-	}
-
-	const supportsAnchor =
-		typeof CSS !== 'undefined' &&
-		CSS.supports('anchor-name', '--a') &&
-		CSS.supports('position-area', 'block-start');
-	if (!supportsAnchor && copyBtnEl) {
-		const rect = copyBtnEl.getBoundingClientRect();
-		const width = el.offsetWidth || 200;
-		const left = Math.min(Math.max(12, rect.right - width), window.innerWidth - width - 12);
-		const bottom = window.innerHeight - rect.top + 8;
-		el.style.inset = `auto auto ${bottom}px ${left}px`;
-	}
-});
-
-function toggleTheme() {
-	if (!browser) return;
-	const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-	if (!meta) return;
-	const target = renderedDark ? 'light' : 'dark';
-	const system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-	try {
-		if (target === system) {
-			localStorage.removeItem('erez-color-scheme');
-			meta.content = 'light dark';
-		} else {
-			localStorage.setItem('erez-color-scheme', target);
-			meta.content = target;
-		}
-	} catch {
-		meta.content = target;
-	}
-	renderedDark = target === 'dark';
-}
-
-async function copyEmail() {
-	if (!browser) return;
-	let copied = false;
-	try {
-		await navigator.clipboard.writeText(publicEmail);
-		copied = true;
-	} catch {
-		// Clipboard API may be blocked in insecure contexts
-	}
-	toastError = !copied;
-	toastMessage = copied ? copy.copiedEmail : copy.copyEmailFailed;
-	clearTimeout(toastTimer);
-	toastTimer = setTimeout(() => {
-		toastMessage = '';
-	}, 2200);
-}
 </script>
 
 <aside class="left-anchor">
@@ -208,10 +102,10 @@ async function copyEmail() {
 				</LightSwitch>
 
 				<LightSwitch
-					checked={renderedDark}
+					checked={theme.dark}
 					themeDriven={true}
 					label={copy.darkModeLabel}
-					onclick={toggleTheme}
+					onclick={theme.toggle}
 				>
 					{#snippet start()}
 						<SunIcon width={14} height={14} aria-hidden="true" />
@@ -268,34 +162,13 @@ async function copyEmail() {
 			{/if}
 		</div>
 
-		<button
-			type="button"
-			class="social-pill copy-email-btn"
-			bind:this={copyBtnEl}
-			onclick={copyEmail}
-		>
-			<CopyIcon width={14} height={14} aria-hidden="true" />
-			{publicEmail}
-		</button>
+		<CopyEmailButton
+			email={publicEmail}
+			copiedText={copy.copiedEmail}
+			failedText={copy.copyEmailFailed}
+		/>
 	</footer>
 </aside>
-
-<div
-	bind:this={toastEl}
-	popover="manual"
-	class="copy-toast"
-	class:is-open={Boolean(toastMessage)}
-	class:is-error={toastError}
-	role="status"
-	aria-live="polite"
->
-	{#if toastMessage}
-		{#if !toastError}
-			<CheckIcon width={14} height={14} class="toast-icon" aria-hidden="true" />
-		{/if}
-		<span>{toastMessage}</span>
-	{/if}
-</div>
 
 <style>
 	.left-anchor {
@@ -483,75 +356,11 @@ async function copyEmail() {
 		border-color: var(--accent);
 	}
 
-	.copy-email-btn {
-		anchor-name: --copy-email-anchor;
-	}
-
-	.copy-toast {
-		position: fixed;
-		margin: 0;
-		padding: 0.45rem 0.75rem;
-		background: var(--surface);
-		color: var(--ink);
-		border: 1px solid var(--accent-on-surface);
-		border-radius: 8px;
-		box-shadow: 0 6px 20px light-dark(rgba(21, 24, 29, 0.16), rgba(0, 0, 0, 0.45));
-		font-family: var(--font-mono);
-		font-size: 0.74rem;
-		line-height: 1.3;
-		white-space: nowrap;
-		align-items: center;
-		gap: 0.4rem;
-		z-index: 120;
-	}
-
-	.copy-toast:popover-open {
-		display: inline-flex;
-		opacity: 1;
-		transform: translateY(0);
-		transition: opacity 0.16s ease, transform 0.16s ease;
-	}
-
-	@starting-style {
-		.copy-toast:popover-open {
-			opacity: 0;
-			transform: translateY(4px);
-		}
-	}
-
-	@supports not selector(:popover-open) {
-		.copy-toast:not(.is-open) {
-			display: none;
-		}
-		.copy-toast.is-open {
-			display: inline-flex;
-		}
-	}
-
-	@supports (anchor-name: --copy-email-anchor) and (position-area: block-start) {
-		.copy-toast {
-			inset: auto;
-			position-anchor: --copy-email-anchor;
-			position-area: block-start span-inline-start;
-			position-try-fallbacks: flip-inline, flip-block;
-			margin-block-end: 0.5rem;
-		}
-	}
-
-	.copy-toast.is-error {
-		border-color: var(--status-err);
-	}
-
-	.copy-toast :global(.toast-icon) {
-		color: var(--status-ok);
-	}
-
 	@media (prefers-reduced-motion: reduce) {
 		.chapter-card,
 		.chapter-icon,
 		.chapter-icon :global([opacity]),
-		.social-pill,
-		.copy-toast:popover-open {
+		.social-pill {
 			transition: none;
 		}
 	}

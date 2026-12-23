@@ -22,11 +22,12 @@ describe('admin HMAC session tokens', () => {
 		expect(verifySessionToken(token, 'different-secret-at-least-32-bytes!', now + 10)).toBeNull();
 	});
 
-	it('rejects expired tokens', () => {
+	it('rejects expired tokens and short session secrets', () => {
 		const now = 1_700_000_000;
 		const token = createSessionToken('hello@erez.ac', SECRET, now);
 		const eightDaysLater = now + 60 * 60 * 24 * 8;
 
 		expect(verifySessionToken(token, SECRET, eightDaysLater)).toBeNull();
+		expect(() => createSessionToken('hello@erez.ac', 'short-secret-under-32', now)).toThrow();
 	});
 });

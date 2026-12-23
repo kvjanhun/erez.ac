@@ -4,6 +4,7 @@ import {
 	getTechIconSvg,
 	isKnownTechIcon,
 	listTechIcons,
+	normalizeTechIconKey,
 	resolveTechIcons
 } from './tech-icons';
 
@@ -46,6 +47,10 @@ describe('tech icon catalog (simple-icons)', () => {
 		expect(await isKnownTechIcon('logos:firebase-icon')).toBe(true);
 		expect(await isKnownTechIcon('simple-icons:turso')).toBe(true);
 		expect(await isKnownTechIcon('nope')).toBe(false);
+		expect(await normalizeTechIconKey('logos:google-cloud')).toBe('googlecloud');
+		expect(await normalizeTechIconKey('nodejs')).toBe('nodedotjs');
+		expect(await normalizeTechIconKey('simple-icons:github')).toBe('github');
+		expect(await normalizeTechIconKey('nope')).toBeNull();
 	});
 
 	it('resolves known keys to inline SVG paths with light/dark brand colours', async () => {

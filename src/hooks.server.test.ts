@@ -152,4 +152,23 @@ describe('hooks.server handle canonical host guard', () => {
 		expect(resp.status).toBe(200);
 		expect(resp.headers.get('cache-control')).toBe('private, no-store');
 	});
+
+	it('allows unauthenticated /admin/auth/logout through so expired session cookies can be cleared', async () => {
+		const url = new URL('https://erez.ac/admin/auth/logout');
+		const resolve = vi.fn(async () => new Response(null, { status: 303 }));
+		const resp = await handle({
+			event: {
+				request: new Request(url, { method: 'POST', headers: { host: 'erez.ac' } }),
+				url,
+				cookies: makeCookies(),
+				locals: { admin: null },
+				isDataRequest: false
+			} as unknown as Parameters<typeof handle>[0]['event'],
+			resolve
+		});
+
+		expect(resolve).toHaveBeenCalledTimes(1);
+		expect(resp.status).toBe(303);
+		expect(resp.headers.get('cache-control')).toBe('no-store');
+	});
 });

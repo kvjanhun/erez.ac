@@ -1,7 +1,10 @@
 <script lang="ts">
 import { MAX_PROJECT_TECH, type ProjectTech } from '$lib/schemas/content';
 import { untrack } from 'svelte';
+import ArrowDownIcon from '~icons/hugeicons/arrow-down-02';
+import ArrowUpIcon from '~icons/hugeicons/arrow-up-02';
 import CloseIcon from '~icons/hugeicons/cancel-01';
+import { moveItem } from './image-order';
 
 interface CatalogEntry {
 	key: string;
@@ -13,9 +16,10 @@ interface Props {
 	idPrefix: string;
 	catalog: CatalogEntry[];
 	stack: ProjectTech[];
+	resetVersion?: number;
 }
 
-const { idPrefix, catalog, stack }: Props = $props();
+const { idPrefix, catalog, stack, resetVersion = 0 }: Props = $props();
 
 const RESULT_LIMIT = 48;
 const SUGGESTED_KEYS = new Set([
@@ -36,15 +40,19 @@ const SUGGESTED_KEYS = new Set([
 ]);
 
 let lastStackJson = untrack(() => JSON.stringify(stack));
+let lastResetVersion = untrack(() => resetVersion);
 let items = $state<ProjectTech[]>(untrack(() => stack.map((tech) => ({ ...tech }))));
+let query = $state('');
+
 $effect.pre(() => {
 	const nextJson = JSON.stringify(stack);
-	if (nextJson !== lastStackJson) {
+	if (nextJson !== lastStackJson || resetVersion !== lastResetVersion) {
 		lastStackJson = nextJson;
+		lastResetVersion = resetVersion;
 		items = stack.map((tech) => ({ ...tech }));
+		query = '';
 	}
 });
-let query = $state('');
 
 const darkKeys = $derived(new Set(catalog.filter((e) => e.dark).map((e) => e.key)));
 const selected = $derived(new Set(items.map((item) => item.icon)));
@@ -73,6 +81,10 @@ function add(entry: CatalogEntry) {
 function remove(key: string) {
 	items = items.filter((item) => item.icon !== key);
 }
+
+function move(index: number, delta: -1 | 1) {
+	items = moveItem(items, index, index + delta);
+}
 </script>
 
 <fieldset class="tech-editor">
@@ -80,7 +92,7 @@ function remove(key: string) {
 
 	{#if items.length > 0}
 		<ul class="tech-selected">
-			{#each items as item (item.icon)}
+			{#each items as item, i (item.icon)}
 				<li>
 					<span class="tech-thumb" class:dark-glyph={isDark(item.icon)} aria-hidden="true">
 						<img src={`/tech-icons/${item.icon}.svg`} alt="" width="20" height="20" />
@@ -93,9 +105,31 @@ function remove(key: string) {
 						maxlength="60"
 						required
 					/>
+					{#if items.length > 1}
+						<div class="tech-row-actions">
+							<button
+								type="button"
+								class="btn-ghost tiny icon-btn"
+								disabled={i === 0}
+								aria-label={`Move ${item.name || item.icon} up`}
+								onclick={() => move(i, -1)}
+							>
+								<ArrowUpIcon width={13} height={13} aria-hidden="true" />
+							</button>
+							<button
+								type="button"
+								class="btn-ghost tiny icon-btn"
+								disabled={i === items.length - 1}
+								aria-label={`Move ${item.name || item.icon} down`}
+								onclick={() => move(i, 1)}
+							>
+								<ArrowDownIcon width={13} height={13} aria-hidden="true" />
+							</button>
+						</div>
+					{/if}
 					<button
 						type="button"
-						class="btn-ghost tiny"
+						class="btn-ghost tiny icon-btn"
 						aria-label={`Remove ${item.name || item.icon}`}
 						onclick={() => remove(item.icon)}
 					>
@@ -210,6 +244,17 @@ function remove(key: string) {
 	.tech-selected input:not([type='hidden']) {
 		flex: 1;
 		min-inline-size: 0;
+	}
+
+	.tech-row-actions {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		flex-shrink: 0;
+	}
+
+	.icon-btn {
+		padding-inline: 0.45rem;
 	}
 
 	.tech-results {

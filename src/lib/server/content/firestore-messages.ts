@@ -1,6 +1,7 @@
 import { getMessageExpireAtMs, isMessageExpired } from '$lib/messaging/retention';
 import { type ContactMessage, contactMessageSchema, safeDocIdSchema } from '$lib/schemas/content';
 import { type Firestore, Timestamp } from '@google-cloud/firestore';
+import { parseSafeIds, sortMessagesNewestFirst } from './store-helpers';
 
 const FIRESTORE_BATCH_LIMIT = 500;
 const TTL_BACKFILL_CONCURRENCY = 20;
@@ -20,19 +21,6 @@ function toMessageDocument(message: ContactMessage): FirestoreMessageDocument {
 		...validated,
 		expireAt: Timestamp.fromMillis(getMessageExpireAtMs(validated.createdAt))
 	};
-}
-
-function parseSafeIds(ids: readonly string[]): string[] {
-	const valid: string[] = [];
-	const seen = new Set<string>();
-	for (const raw of ids) {
-		const parsed = safeDocIdSchema.safeParse(raw);
-		if (parsed.success && !seen.has(parsed.data)) {
-			seen.add(parsed.data);
-			valid.push(parsed.data);
-		}
-	}
-	return valid;
 }
 
 /**
@@ -92,7 +80,7 @@ export class FirestoreMessageStore {
 			}
 		}
 
-		messages.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+		const sorted = sortMessagesNewestFirst(messages);
 
 		if (expiredIds.length > 0) {
 			try {
@@ -117,7 +105,19 @@ export class FirestoreMessageStore {
 			}
 		}
 
-		return messages;
+		return sorted;
+	}
+
+	async getUnreadMessageCount(now = Date.now()): Promise<number> {
+		const snap = await this.db.collection('messages').where('read', '==', false).get();
+		let count = 0;
+		for (const doc of snap.docs) {
+			const parsed = contactMessageSchema.safeParse({ ...doc.data(), id: doc.id });
+			if (parsed.success && !parsed.data.read && !isMessageExpired(parsed.data.createdAt, now)) {
+				count += 1;
+			}
+		}
+		return count;
 	}
 
 	async saveMessage(message: ContactMessage): Promise<void> {

@@ -9,7 +9,9 @@ import TrashIcon from '~icons/hugeicons/delete-02';
 import InboxCheckIcon from '~icons/hugeicons/inbox-check';
 import InboxUnreadIcon from '~icons/hugeicons/inbox-unread';
 import MailIcon from '~icons/hugeicons/mail-01';
-import type { ConfirmEnhance } from './confirm.svelte';
+import { createAdminFormEnhance, runAdminFormSubmit } from './admin-form.svelte';
+import type { AdminFeedback, ConfirmEnhance } from './confirm.svelte';
+import { createQueuedToggle } from './queued-toggle.svelte';
 
 interface Props {
 	msg: ContactMessage;
@@ -17,19 +19,48 @@ interface Props {
 	confirmAction: ConfirmEnhance;
 	onToggleSelect: (id: string) => void;
 	onCopyContact: (contact: string) => void;
+	onFeedback: (fb: AdminFeedback | null) => void;
 }
 
-const { msg, selected, confirmAction, onToggleSelect, onCopyContact }: Props = $props();
+const { msg, selected, confirmAction, onToggleSelect, onCopyContact, onFeedback }: Props = $props();
 
 let togglingRead = $state(false);
+let autoReadFormEl = $state<HTMLFormElement | undefined>();
+
+const autoReadQueue = createQueuedToggle({
+	getForm: () => autoReadFormEl,
+	fallbackError: 'Could not mark message as read.',
+	onFeedback: (fb) => {
+		if (fb.error) onFeedback(fb);
+	}
+});
 
 const mailtoHref = $derived(
 	msg.contactType === 'email' ? buildSafeMailtoHref(msg.contact, 'Re: erez.ac') : null
 );
 const previewText = $derived(msg.name ? msg.message : `${msg.contact} — ${msg.message}`);
+
+function handleDisclosureToggle(event: Event) {
+	const details = event.currentTarget as HTMLDetailsElement;
+	if (details.open && !msg.read && !togglingRead && !autoReadQueue.isBusy) {
+		autoReadQueue.submit();
+	}
+}
 </script>
 
 <li class="msg-row" class:unread={!msg.read} class:selected>
+	<form
+		bind:this={autoReadFormEl}
+		method="POST"
+		action="?/toggleRead"
+		class="visually-hidden"
+		aria-hidden="true"
+		use:kitEnhance={autoReadQueue.enhance}
+	>
+		<input type="hidden" name="id" value={msg.id} />
+		<input type="hidden" name="read" value="true" />
+	</form>
+
 	<label class="row-select" for={`select-msg-${msg.id}`}>
 		<input
 			id={`select-msg-${msg.id}`}
@@ -41,7 +72,7 @@ const previewText = $derived(msg.name ? msg.message : `${msg.contact} — ${msg.
 		<span class="visually-hidden">Select message from {msg.name || msg.contact}</span>
 	</label>
 
-	<details class="msg-disclosure">
+	<details class="msg-disclosure" ontoggle={handleDisclosureToggle}>
 		<summary class="msg-summary">
 			<span class="disclosure-chevron" aria-hidden="true">
 				<ChevronDownIcon width={14} height={14} />
@@ -94,13 +125,11 @@ const previewText = $derived(msg.name ? msg.message : `${msg.contact} — ${msg.
 					<form
 						method="POST"
 						action="?/toggleRead"
-						use:kitEnhance={() => {
-							togglingRead = true;
-							return async ({ update }) => {
-								togglingRead = false;
-								await update();
-							};
-						}}
+						use:kitEnhance={createAdminFormEnhance({
+							fallbackError: 'Could not update message status. Please try again.',
+							setSaving: (active) => (togglingRead = active),
+							onFeedback
+						})}
 					>
 						<input type="hidden" name="id" value={msg.id} />
 						<input type="hidden" name="read" value={msg.read ? 'false' : 'true'} />
@@ -118,10 +147,18 @@ const previewText = $derived(msg.name ? msg.message : `${msg.contact} — ${msg.
 					<form
 						method="POST"
 						action="?/deleteMessage"
-						use:kitEnhance={confirmAction(() => ({
-							title: `Delete message from ${msg.name || msg.contact}?`,
-							message: 'This permanently removes the message from your inbox.'
-						}))}
+						use:kitEnhance={confirmAction(
+							() => ({
+								title: `Delete message from ${msg.name || msg.contact}?`,
+								message: 'This permanently removes the message from your inbox.'
+							}),
+							() =>
+								runAdminFormSubmit({
+									fallbackError: 'Could not delete message. Please try again.',
+									reset: true,
+									onFeedback
+								})
+						)}
 					>
 						<input type="hidden" name="id" value={msg.id} />
 						<button type="submit" class="btn-ghost tiny">

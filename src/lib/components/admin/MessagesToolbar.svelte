@@ -9,8 +9,10 @@ import { MESSAGE_RETENTION_DAYS } from '$lib/messaging/retention';
 import CancelIcon from '~icons/hugeicons/cancel-01';
 import TrashIcon from '~icons/hugeicons/delete-02';
 import InboxCheckIcon from '~icons/hugeicons/inbox-check';
+import InboxUnreadIcon from '~icons/hugeicons/inbox-unread';
 import SearchIcon from '~icons/hugeicons/search-01';
-import type { ConfirmEnhance } from './confirm.svelte';
+import { createAdminFormEnhance, runAdminFormSubmit } from './admin-form.svelte';
+import type { AdminFeedback, ConfirmEnhance } from './confirm.svelte';
 
 interface Props {
 	filters: MessageFilters;
@@ -19,12 +21,14 @@ interface Props {
 	selectedCount: number;
 	targetIds: string[];
 	targetUnreadCount: number;
+	targetReadCount: number;
 	allVisibleSelected: boolean;
 	someVisibleSelected: boolean;
 	confirmAction: ConfirmEnhance;
 	onToggleSelectAll: () => void;
 	onClearSelection: () => void;
 	onResetFilters: () => void;
+	onFeedback: (fb: AdminFeedback | null) => void;
 }
 
 let {
@@ -34,15 +38,18 @@ let {
 	selectedCount,
 	targetIds,
 	targetUnreadCount,
+	targetReadCount,
 	allVisibleSelected,
 	someVisibleSelected,
 	confirmAction,
 	onToggleSelectAll,
 	onClearSelection,
-	onResetFilters
+	onResetFilters,
+	onFeedback
 }: Props = $props();
 
 let markingRead = $state(false);
+let markingUnread = $state(false);
 let deleting = $state(false);
 
 const filtered = $derived(hasActiveMessageFilters(filters));
@@ -154,16 +161,12 @@ const hasSelection = $derived(selectedCount > 0);
 			<form
 				method="POST"
 				action="?/bulkMarkRead"
-				use:kitEnhance={() => {
-					markingRead = true;
-					return async ({ result, update }) => {
-						markingRead = false;
-						await update();
-						if (result.type === 'success') {
-							onClearSelection();
-						}
-					};
-				}}
+				use:kitEnhance={createAdminFormEnhance({
+					fallbackError: 'Could not mark messages as read. Please try again.',
+					setSaving: (active) => (markingRead = active),
+					onFeedback,
+					onSuccess: () => onClearSelection()
+				})}
 			>
 				{#each targetIds as id (id)}
 					<input type="hidden" name="ids" value={id} />
@@ -180,6 +183,29 @@ const hasSelection = $derived(selectedCount > 0);
 
 			<form
 				method="POST"
+				action="?/bulkMarkUnread"
+				use:kitEnhance={createAdminFormEnhance({
+					fallbackError: 'Could not mark messages as unread. Please try again.',
+					setSaving: (active) => (markingUnread = active),
+					onFeedback,
+					onSuccess: () => onClearSelection()
+				})}
+			>
+				{#each targetIds as id (id)}
+					<input type="hidden" name="ids" value={id} />
+				{/each}
+				<button
+					type="submit"
+					class="btn-ghost tiny"
+					disabled={targetIds.length === 0 || targetReadCount === 0 || markingUnread}
+				>
+					<InboxUnreadIcon width={13} height={13} aria-hidden="true" />
+					<span>{hasSelection ? 'Mark selected as unread' : 'Mark all as unread'}</span>
+				</button>
+			</form>
+
+			<form
+				method="POST"
 				action="?/bulkDelete"
 				use:kitEnhance={confirmAction(
 					() =>
@@ -189,16 +215,14 @@ const hasSelection = $derived(selectedCount > 0);
 							totalCount,
 							filtered: isSubset
 						}),
-					() => {
-						deleting = true;
-						return async ({ result, update }) => {
-							deleting = false;
-							await update();
-							if (result.type === 'success') {
-								onClearSelection();
-							}
-						};
-					}
+					() =>
+						runAdminFormSubmit({
+							fallbackError: 'Could not delete selected messages. Please try again.',
+							reset: true,
+							setSaving: (active) => (deleting = active),
+							onFeedback,
+							onSuccess: () => onClearSelection()
+						})
 				)}
 			>
 				{#each targetIds as id (id)}

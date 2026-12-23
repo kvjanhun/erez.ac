@@ -3,7 +3,11 @@ import { UI_COPY } from '$lib/i18n/ui';
 import { CONTACT_MIN_LENGTH, MESSAGE_MIN_LENGTH } from '$lib/messaging/contact';
 import { type Locale, contactMessageSchema } from '$lib/schemas/content';
 import { createContactFormSchema } from '$lib/schemas/forms';
-import { getCachedSiteContent, getContentStore } from '$lib/server/content/repository';
+import {
+	getCachedSiteContent,
+	getContentStore,
+	invalidateUnreadMessageCount
+} from '$lib/server/content/repository';
 import { resolveSiteUrl } from '$lib/server/env';
 import { resolveClientIp } from '$lib/server/host';
 import { verifyAltchaPayload } from '$lib/server/messaging/altcha';
@@ -125,6 +129,7 @@ export const actions: Actions = {
 
 		try {
 			await getContentStore().saveMessage(entry);
+			invalidateUnreadMessageCount();
 		} catch (err) {
 			console.error('[contact:store-error]', err);
 			return fail(500, {

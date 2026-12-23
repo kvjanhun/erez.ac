@@ -44,12 +44,14 @@ export function buildSafeMailtoHref(contact: string, subject?: string): string |
 	if (hasControlChar(trimmed)) return null;
 	if (!emailCheckSchema.safeParse(trimmed).success) return null;
 
-	const params = new URLSearchParams();
-	if (subject?.trim()) {
-		params.set('subject', subject.replace(/[\r\n]+/g, ' ').trim());
-	}
-	const query = params.toString();
-	return query
-		? `mailto:${encodeURIComponent(trimmed)}?${query}`
-		: `mailto:${encodeURIComponent(trimmed)}`;
+	const atIndex = trimmed.lastIndexOf('@');
+	if (atIndex <= 0 || atIndex >= trimmed.length - 1) return null;
+	const localPart = trimmed.slice(0, atIndex);
+	const domain = trimmed.slice(atIndex + 1);
+	const address = `${encodeURIComponent(localPart)}@${encodeURIComponent(domain)}`;
+
+	const cleanSubject = subject?.replace(/[\r\n]+/g, ' ').trim();
+	return cleanSubject
+		? `mailto:${address}?subject=${encodeURIComponent(cleanSubject)}`
+		: `mailto:${address}`;
 }

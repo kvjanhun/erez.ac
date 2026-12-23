@@ -1,3 +1,4 @@
+import { LICENSES_LASTMOD } from '$lib/notices/licenses';
 import type { SiteContent } from '$lib/schemas/content';
 import { maxIsoDate } from './meta';
 
@@ -16,16 +17,15 @@ function escapeXml(value: string): string {
 }
 
 export function computeSitemapEntries(content: SiteContent): SitemapEntry[] {
-	const projectsLastmod = maxIsoDate([
-		content.profile.updatedAt,
+	const projectDates = [
 		...content.projects.filter((p) => p.published).map((p) => p.updatedAt),
 		...content.gallery.filter((g) => g.published).map((g) => g.updatedAt)
-	]);
+	];
+	const projectsLastmod =
+		projectDates.length > 0 ? maxIsoDate(projectDates) : content.profile.updatedAt;
 
-	const stackLastmod = maxIsoDate([
-		content.profile.updatedAt,
-		...content.stack.map((s) => s.updatedAt)
-	]);
+	const stackDates = content.stack.map((s) => s.updatedAt);
+	const stackLastmod = stackDates.length > 0 ? maxIsoDate(stackDates) : content.profile.updatedAt;
 
 	const { sections } = content.profile;
 	const entries: SitemapEntry[] = [{ path: '/', lastmod: content.profile.updatedAt }];
@@ -40,7 +40,7 @@ export function computeSitemapEntries(content: SiteContent): SitemapEntry[] {
 	}
 	entries.push(
 		{ path: '/privacy', lastmod: content.profile.updatedAt },
-		{ path: '/licenses', lastmod: content.profile.updatedAt }
+		{ path: '/licenses', lastmod: LICENSES_LASTMOD }
 	);
 	return entries;
 }

@@ -27,7 +27,10 @@ export function createContactFormSchema(locale: Locale) {
 	return z.object({
 		name: z.string().trim().max(80, v.nameMax).optional().default(''),
 		contact: z.string().trim().min(2, v.contactMin).max(120, v.contactMax),
-		message: z.string().trim().min(5, v.messageMin).max(500, v.messageMax),
+		message: z.preprocess(
+			(val) => (typeof val === 'string' ? val.replace(/\r\n?/g, '\n') : val),
+			z.string().trim().min(5, v.messageMin).max(500, v.messageMax)
+		),
 		website: z.string().optional().default(''),
 		altcha: z.string().optional().default('')
 	});

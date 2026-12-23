@@ -30,7 +30,7 @@ const jsonLd = $derived(
 		pageDescription: seo.description,
 		profile: data.content.profile,
 		projects: data.content.projects,
-		gallery: data.content.gallery,
+		gallery: Array.isArray(page.data.gallery) ? page.data.gallery : [],
 		stack: data.content.stack
 	})
 );

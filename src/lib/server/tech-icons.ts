@@ -208,9 +208,14 @@ export function listTechIcons(): Promise<TechCatalogEntry[]> {
 	return catalogPromise;
 }
 
-export async function isKnownTechIcon(key: string): Promise<boolean> {
+/** Resolves a canonical or legacy icon key to its canonical Simple Icons slug, or null when unknown. */
+export async function normalizeTechIconKey(key: string): Promise<string | null> {
 	const { bySlug } = await loadIndex();
-	return resolveEntry(bySlug, key) !== null;
+	return resolveEntry(bySlug, key)?.slug ?? null;
+}
+
+export async function isKnownTechIcon(key: string): Promise<boolean> {
+	return (await normalizeTechIconKey(key)) !== null;
 }
 
 /** Standalone brand-coloured SVG document for a technology, or null when unknown. */

@@ -3,6 +3,9 @@ import { LICENSE_TEXTS, type LicenseId } from './license-texts';
 
 export type { LicenseId };
 
+/** Static last-modified timestamp for /licenses so profile copy edits do not bump license SEO metadata. */
+export const LICENSES_LASTMOD = '2026-12-06T20:00:00.000Z';
+
 export interface OpenSourcePackage {
 	name: string;
 	packageName: string;

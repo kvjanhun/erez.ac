@@ -3,19 +3,22 @@ import { describe, expect, it } from 'vitest';
 import { computeSitemapEntries, renderSitemapXml } from './sitemap';
 
 describe('dynamic sitemap builder', () => {
-	it('computes accurate lastmod timestamps per route from granular documents', () => {
+	it('computes accurate lastmod timestamps per route without letting profile edits bump projects, stack, or licenses', () => {
 		const content = createDefaultContent();
-		const newer = '2026-12-07T12:34:56.000Z';
+		const originalProjectsDate = content.projects[0]?.updatedAt;
+		const originalStackDate = content.stack[0]?.updatedAt;
+		const newerProfile = '2026-12-09T12:34:56.000Z';
+		const newerProject = '2026-12-07T12:34:56.000Z';
+		content.profile.updatedAt = newerProfile;
 		if (content.projects[0]) {
-			content.projects[0].updatedAt = newer;
+			content.projects[0].updatedAt = newerProject;
 		}
 
 		const entries = computeSitemapEntries(content);
-		const projectsEntry = entries.find((e) => e.path === '/projects');
-		const rootEntry = entries.find((e) => e.path === '/');
-
-		expect(projectsEntry?.lastmod).toBe(newer);
-		expect(rootEntry?.lastmod).toBe(content.profile.updatedAt);
+		expect(entries.find((e) => e.path === '/')?.lastmod).toBe(newerProfile);
+		expect(entries.find((e) => e.path === '/projects')?.lastmod).toBe(newerProject);
+		expect(entries.find((e) => e.path === '/stack')?.lastmod).toBe(originalStackDate);
+		expect(entries.find((e) => e.path === '/licenses')?.lastmod).toBe(originalProjectsDate);
 	});
 
 	it('renders valid bilingual EN/FI sitemap XML with hreflang alternates', () => {

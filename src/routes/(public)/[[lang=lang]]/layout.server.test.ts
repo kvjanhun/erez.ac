@@ -15,6 +15,7 @@ function makeStubStore(): ContentStore {
 		saveStackGroup: async () => {},
 		deleteStackGroup: async () => {},
 		getMessages: async () => [],
+		getUnreadMessageCount: async () => 0,
 		saveMessage: async () => {},
 		setMessageRead: async () => false,
 		setMessagesRead: async () => 0,
@@ -32,7 +33,7 @@ describe('public layout server load cache headers', () => {
 		setContentStoreForTests(makeStubStore());
 		const setHeaders = vi.fn();
 
-		await load({
+		const res = await load({
 			params: {},
 			url: new URL('https://erez.ac/projects'),
 			isDataRequest: false,
@@ -42,6 +43,7 @@ describe('public layout server load cache headers', () => {
 		expect(setHeaders).toHaveBeenCalledWith({
 			'cache-control': 'public, max-age=0, must-revalidate'
 		});
+		expect(res && 'content' in res && 'gallery' in res.content).toBe(false);
 	});
 
 	it('does not overwrite SvelteKit no-store cache-control on __data.json requests', async () => {

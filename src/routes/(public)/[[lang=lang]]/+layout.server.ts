@@ -28,7 +28,6 @@ export const load: LayoutServerLoad = async ({ isDataRequest, params, setHeaders
 		content: {
 			profile: content.profile,
 			projects: sections.projects ? content.projects.filter((p) => p.published) : [],
-			gallery: sections.projects ? content.gallery.filter((g) => g.published) : [],
 			stack: sections.stack ? content.stack : []
 		}
 	};

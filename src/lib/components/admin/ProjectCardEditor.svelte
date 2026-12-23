@@ -2,83 +2,77 @@
 import { enhance } from '$app/forms';
 import type { Project } from '$lib/schemas/content';
 import TrashIcon from '~icons/hugeicons/delete-02';
+import CardMoveControls from './CardMoveControls.svelte';
 import ProjectImageEditor from './ProjectImageEditor.svelte';
 import TechStackEditor from './TechStackEditor.svelte';
-import {
-	type AdminFeedback,
-	type ConfirmEnhance,
-	getUnexpectedActionError
-} from './confirm.svelte';
+import { createAdminFormEnhance, createSyncedDraft, runAdminFormSubmit } from './admin-form.svelte';
+import type { AdminFeedback, ConfirmEnhance } from './confirm.svelte';
 
 interface Props {
 	project: Project;
+	index: number;
+	total: number;
 	techCatalog: { key: string; label: string; dark?: boolean }[];
 	confirmAction: ConfirmEnhance;
 	onFeedback: (fb: AdminFeedback | null) => void;
 }
 
-const { project, techCatalog, confirmAction, onFeedback }: Props = $props();
+const { project, index, total, techCatalog, confirmAction, onFeedback }: Props = $props();
 
-let title = $derived(project.title);
-let url = $derived(project.url ?? '');
-let urlLabel = $derived(project.urlLabel ?? '');
-let sortOrder = $derived(project.sortOrder);
-let published = $derived(project.published);
-let summaryEn = $derived(project.summary.en);
-let summaryFi = $derived(project.summary.fi);
+const draft = createSyncedDraft(() => ({
+	title: project.title,
+	url: project.url ?? '',
+	urlLabel: project.urlLabel ?? '',
+	published: project.published,
+	summaryEn: project.summary.en,
+	summaryFi: project.summary.fi
+}));
+
 let saving = $state(false);
 let fieldErrors = $state<{ title?: string; url?: string }>({});
 </script>
 
 <article class="card">
+	<div class="row-head">
+		<strong>{project.title} <code>({project.id})</code></strong>
+		<CardMoveControls
+			action="?/moveProject"
+			id={project.id}
+			label={project.title}
+			{index}
+			{total}
+			{onFeedback}
+		/>
+	</div>
+
 	<form
 		method="POST"
 		action="?/saveProject"
 		class="grid"
-		use:enhance={() => {
-			onFeedback(null);
-			fieldErrors = {};
-			saving = true;
-			return async ({ result, update }) => {
-				saving = false;
-				const unexpectedErr = getUnexpectedActionError(
-					result,
-					'Could not save project. Please try again.'
-				);
-				if (unexpectedErr) {
-					onFeedback({ error: unexpectedErr });
-					return;
-				}
-				await update({ reset: false });
-				if (result.type === 'success' && result.data) {
-					onFeedback(result.data as AdminFeedback);
-				} else if (result.type === 'failure' && result.data) {
-					const data = result.data as {
-						error?: string;
-						fieldErrors?: { title?: string; url?: string };
-					};
-					fieldErrors = data.fieldErrors ?? {};
-					if (data.error) onFeedback({ error: data.error });
-				}
-			};
-		}}
+		use:enhance={createAdminFormEnhance<{
+			error?: string;
+			fieldErrors?: { title?: string; url?: string };
+		}>({
+			fallbackError: 'Could not save project. Please try again.',
+			setSaving: (active) => (saving = active),
+			onStart: () => {
+				fieldErrors = {};
+			},
+			onFeedback,
+			onFailure: (data) => {
+				fieldErrors = data?.fieldErrors ?? {};
+			}
+		})}
 	>
 		<input type="hidden" name="id" value={project.id} />
-		<div class="row-head">
-			<strong>{project.title} <code>({project.id})</code></strong>
-			<label class="check-label">
-				<input type="checkbox" name="published" bind:checked={published} />
-				Published
-			</label>
-		</div>
 
-		<div class="four-col">
+		<div class="three-col">
 			<div class="field">
 				<label for={`title-${project.id}`}>Title</label>
 				<input
 					id={`title-${project.id}`}
 					name="title"
-					bind:value={title}
+					bind:value={draft.value.title}
 					aria-invalid={fieldErrors.title ? 'true' : undefined}
 					required
 				/>
@@ -90,7 +84,7 @@ let fieldErrors = $state<{ title?: string; url?: string }>({});
 					id={`url-${project.id}`}
 					name="url"
 					type="url"
-					bind:value={url}
+					bind:value={draft.value.url}
 					aria-invalid={fieldErrors.url ? 'true' : undefined}
 				/>
 				{#if fieldErrors.url}<span class="field-error">{fieldErrors.url}</span>{/if}
@@ -102,17 +96,7 @@ let fieldErrors = $state<{ title?: string; url?: string }>({});
 					name="urlLabel"
 					type="text"
 					placeholder="sanakenno.fi"
-					bind:value={urlLabel}
-				/>
-			</div>
-			<div class="field">
-				<label for={`order-${project.id}`}>Order</label>
-				<input
-					id={`order-${project.id}`}
-					name="sortOrder"
-					type="number"
-					min="0"
-					bind:value={sortOrder}
+					bind:value={draft.value.urlLabel}
 				/>
 			</div>
 		</div>
@@ -120,17 +104,33 @@ let fieldErrors = $state<{ title?: string; url?: string }>({});
 		<div class="two-col">
 			<div class="field">
 				<label for={`sum-en-${project.id}`}>Summary (EN)</label>
-				<textarea id={`sum-en-${project.id}`} name="summaryEn" rows="3" bind:value={summaryEn} required></textarea>
+				<textarea
+					id={`sum-en-${project.id}`}
+					name="summaryEn"
+					rows="3"
+					bind:value={draft.value.summaryEn}
+					required
+				></textarea>
 			</div>
 			<div class="field">
 				<label for={`sum-fi-${project.id}`}>Summary (FI)</label>
-				<textarea id={`sum-fi-${project.id}`} name="summaryFi" rows="3" bind:value={summaryFi} required></textarea>
+				<textarea
+					id={`sum-fi-${project.id}`}
+					name="summaryFi"
+					rows="3"
+					bind:value={draft.value.summaryFi}
+					required
+				></textarea>
 			</div>
 		</div>
 
 		<TechStackEditor idPrefix={project.id} catalog={techCatalog} stack={project.stack} />
 
-		<div class="btn-row">
+		<div class="row-head">
+			<label class="check-label">
+				<input type="checkbox" name="published" bind:checked={draft.value.published} />
+				Published
+			</label>
 			<button type="submit" class="btn-solid" disabled={saving} aria-busy={saving}>
 				Save Project
 			</button>
@@ -145,23 +145,15 @@ let fieldErrors = $state<{ title?: string; url?: string }>({});
 		class="btn-row"
 		use:enhance={confirmAction(
 			() => ({
-				title: `Delete "${project.title}"?`,
+				title: `Delete "${draft.value.title || project.title}"?`,
 				message: 'This permanently deletes the project and all uploaded screenshots attached to it.'
 			}),
-			() => {
-				onFeedback(null);
-				return async ({ result, update }) => {
-					const unexpectedErr = getUnexpectedActionError(result, 'Could not delete project.');
-					if (unexpectedErr) {
-						onFeedback({ error: unexpectedErr });
-						return;
-					}
-					await update();
-					if ((result.type === 'success' || result.type === 'failure') && result.data) {
-						onFeedback(result.data as AdminFeedback);
-					}
-				};
-			}
+			() =>
+				runAdminFormSubmit({
+					fallbackError: 'Could not delete project.',
+					reset: true,
+					onFeedback
+				})
 		)}
 	>
 		<input type="hidden" name="id" value={project.id} />

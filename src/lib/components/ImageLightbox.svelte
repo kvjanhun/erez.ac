@@ -12,9 +12,9 @@ import {
 	canZoomToOriginal,
 	clamp01,
 	computeZoomScrollOffset,
-	detectSwipeDirection,
 	stepLightboxIndex
 } from './lightbox';
+import { createLightboxGestures } from './lightbox-gestures.svelte';
 
 interface Props {
 	items: readonly LightboxImage[];
@@ -26,6 +26,7 @@ interface Props {
 
 const { items, index, labels, onIndexChange, onClose }: Props = $props();
 
+const titleId = $props.id();
 const resolvedLabels = $derived({ ...DEFAULT_LIGHTBOX_LABELS, ...labels });
 const isOpen = $derived(index !== null && index >= 0 && index < items.length);
 const currentIndex = $derived(isOpen && index !== null ? index : 0);
@@ -37,20 +38,18 @@ let viewportEl: HTMLDivElement | undefined = $state();
 let imgEl: HTMLImageElement | undefined = $state();
 let zoomed = $state(false);
 let canZoom = $state(false);
-let dragging = $state(false);
 
 const closedByAttr = { closedby: 'any' } as Record<string, string>;
 
-let dragState = {
-	active: false,
-	moved: false,
-	startX: 0,
-	startY: 0,
-	scrollLeft: 0,
-	scrollTop: 0
-};
-let suppressNextClick = false;
-let touchStart: { x: number; y: number; time: number } | null = null;
+const gestures = createLightboxGestures({
+	getDialog: () => dialogEl,
+	getViewport: () => viewportEl,
+	isOpen: () => isOpen,
+	isZoomed: () => zoomed,
+	hasMultiple: () => hasMultiple,
+	onPrev: () => goPrev(),
+	onNext: () => goNext()
+});
 
 function measureZoom() {
 	if (!viewportEl || !imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) {
@@ -81,9 +80,7 @@ $effect(() => {
 	const activeIdx = index;
 	const activeUrl = current?.url;
 	zoomed = false;
-	dragging = false;
-	dragState.active = false;
-	suppressNextClick = false;
+	gestures.reset();
 	if (viewportEl) {
 		viewportEl.scrollTo({ left: 0, top: 0, behavior: 'instant' });
 	}
@@ -100,116 +97,6 @@ $effect(() => {
 	const observer = new ResizeObserver(measureZoom);
 	observer.observe(viewportEl);
 	return () => observer.disconnect();
-});
-
-// Desktop mouse drag-to-pan (while zoomed) and mobile touch swipe (while fit-to-frame)
-$effect(() => {
-	if (!viewportEl || !isOpen) return;
-	const viewport = viewportEl;
-
-	const onPointerDown = (e: PointerEvent) => {
-		if (!zoomed || e.pointerType !== 'mouse' || e.button !== 0) return;
-		dragState = {
-			active: true,
-			moved: false,
-			startX: e.clientX,
-			startY: e.clientY,
-			scrollLeft: viewport.scrollLeft,
-			scrollTop: viewport.scrollTop
-		};
-	};
-
-	const onPointerMove = (e: PointerEvent) => {
-		if (!dragState.active) return;
-		const dx = e.clientX - dragState.startX;
-		const dy = e.clientY - dragState.startY;
-		if (!dragState.moved && Math.hypot(dx, dy) >= 6) {
-			dragState.moved = true;
-			dragging = true;
-		}
-		if (dragState.moved) {
-			viewport.scrollLeft = dragState.scrollLeft - dx;
-			viewport.scrollTop = dragState.scrollTop - dy;
-		}
-	};
-
-	const onPointerEnd = () => {
-		if (!dragState.active) return;
-		if (dragState.moved) {
-			suppressNextClick = true;
-			queueMicrotask(() => {
-				suppressNextClick = false;
-			});
-		}
-		dragState.active = false;
-		dragging = false;
-	};
-
-	const onTouchStart = (e: TouchEvent) => {
-		const touch = e.touches[0];
-		if (zoomed || !hasMultiple || e.touches.length !== 1 || !touch) {
-			touchStart = null;
-			return;
-		}
-		touchStart = { x: touch.clientX, y: touch.clientY, time: Date.now() };
-	};
-
-	const onTouchEnd = (e: TouchEvent) => {
-		const touch = e.changedTouches[0];
-		if (!touchStart || zoomed || !hasMultiple || e.changedTouches.length !== 1 || !touch) {
-			touchStart = null;
-			return;
-		}
-		const dx = touch.clientX - touchStart.x;
-		const dy = touch.clientY - touchStart.y;
-		const elapsed = Date.now() - touchStart.time;
-		touchStart = null;
-		const dir = detectSwipeDirection(dx, dy, elapsed);
-		if (dir === 1) goNext();
-		else if (dir === -1) goPrev();
-	};
-
-	viewport.addEventListener('pointerdown', onPointerDown);
-	viewport.addEventListener('pointermove', onPointerMove);
-	viewport.addEventListener('pointerup', onPointerEnd);
-	viewport.addEventListener('pointercancel', onPointerEnd);
-	viewport.addEventListener('touchstart', onTouchStart, { passive: true });
-	viewport.addEventListener('touchend', onTouchEnd, { passive: true });
-
-	return () => {
-		viewport.removeEventListener('pointerdown', onPointerDown);
-		viewport.removeEventListener('pointermove', onPointerMove);
-		viewport.removeEventListener('pointerup', onPointerEnd);
-		viewport.removeEventListener('pointercancel', onPointerEnd);
-		viewport.removeEventListener('touchstart', onTouchStart);
-		viewport.removeEventListener('touchend', onTouchEnd);
-	};
-});
-
-// Fallback for browsers without native <dialog closedby="any"> support (e.g. Safari)
-$effect(() => {
-	if (!dialogEl || 'closedBy' in HTMLDialogElement.prototype) return;
-	const dialog = dialogEl;
-	const isOutside = (e: PointerEvent) => {
-		const r = dialog.getBoundingClientRect();
-		return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-	};
-	let pressedOutside = false;
-	const onPointerDown = (e: PointerEvent) => {
-		pressedOutside = isOutside(e);
-	};
-	const onPointerUp = (e: PointerEvent) => {
-		if (pressedOutside && isOutside(e)) {
-			dialog.close();
-		}
-		pressedOutside = false;
-	};
-	dialog.addEventListener('pointerdown', onPointerDown);
-	dialog.addEventListener('pointerup', onPointerUp);
-	return () => {
-		dialog.removeEventListener('pointerdown', onPointerDown);
-		dialog.removeEventListener('pointerup', onPointerUp);
-	};
 });
 
 function goTo(targetIndex: number) {
@@ -251,10 +138,7 @@ async function toggleZoom(relX = 0.5, relY = 0.5) {
 }
 
 function handleImageClick(e: MouseEvent) {
-	if (suppressNextClick) {
-		suppressNextClick = false;
-		return;
-	}
+	if (gestures.consumeSuppressedClick()) return;
 	if (!canZoom) return;
 	if (!zoomed && imgEl && e.detail > 0) {
 		const rect = imgEl.getBoundingClientRect();
@@ -288,14 +172,14 @@ function handleKeydown(e: KeyboardEvent) {
 	bind:this={dialogEl}
 	{...closedByAttr}
 	class="lightbox"
-	aria-labelledby="lightbox-title"
+	aria-labelledby={titleId}
 	onclose={onClose}
 	onkeydown={handleKeydown}
 >
 	{#if current}
 		<header class="lb-head">
 			<div class="lb-head-info">
-				<h1 id="lightbox-title" class="lb-title">{current.title}</h1>
+				<h1 id={titleId} class="lb-title">{current.title}</h1>
 				{#if hasMultiple}
 					<span class="lb-counter" aria-live="polite" aria-atomic="true">
 						{currentIndex + 1} / {items.length}
@@ -346,7 +230,7 @@ function handleKeydown(e: KeyboardEvent) {
 				</button>
 			{/if}
 
-			<div bind:this={viewportEl} class="lb-viewport" class:zoomed class:dragging>
+			<div bind:this={viewportEl} class="lb-viewport" class:zoomed class:dragging={gestures.dragging}>
 				<div class="lb-frame">
 					{#if current.url}
 						<button
@@ -354,7 +238,7 @@ function handleKeydown(e: KeyboardEvent) {
 							class="lb-img-btn"
 							class:can-zoom={canZoom}
 							class:is-zoomed={zoomed}
-							class:is-dragging={dragging}
+							class:is-dragging={gestures.dragging}
 							disabled={!canZoom}
 							aria-pressed={canZoom ? zoomed : undefined}
 							aria-label={canZoom

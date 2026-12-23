@@ -1,5 +1,5 @@
 import { createHmac, randomInt } from 'node:crypto';
-import { getConfig } from '$lib/server/env';
+import { MIN_SESSION_SECRET_LENGTH, getConfig } from '$lib/server/env';
 import { CappedMap, type Challenge, createChallenge, verifySolution } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2';
 import { z } from 'zod';
@@ -36,8 +36,10 @@ const altchaPayloadSchema = z.object({
 
 function deriveAltchaSecrets(): { sigSecret: string; keySecret: string } {
 	const { sessionSecret } = getConfig();
-	if (!sessionSecret || sessionSecret.length < 16) {
-		throw new Error('SESSION_SECRET must be configured (16+ bytes) for ALTCHA signing.');
+	if (!sessionSecret || sessionSecret.length < MIN_SESSION_SECRET_LENGTH) {
+		throw new Error(
+			`SESSION_SECRET must be configured (${MIN_SESSION_SECRET_LENGTH}+ characters) for ALTCHA signing.`
+		);
 	}
 	const sigSecret = createHmac('sha256', sessionSecret).update('altcha-sig-v2').digest('hex');
 	const keySecret = createHmac('sha256', sessionSecret).update('altcha-key-v2').digest('hex');

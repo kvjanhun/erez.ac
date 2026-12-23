@@ -1,12 +1,14 @@
 import type { ContactMessage, SiteContent } from '$lib/schemas/content';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getAdminRequestMessages, getAdminRequestSite } from './admin-request';
 import { createDefaultContent } from './defaults';
 import {
 	type ContentStore,
 	getCachedSiteContent,
+	getCachedUnreadMessageCount,
 	getFreshSiteContent,
 	invalidateContentCache,
+	invalidateUnreadMessageCount,
+	setCachedUnreadMessageCount,
 	setContentStoreForTests
 } from './repository';
 
@@ -22,7 +24,8 @@ function createDeferred<T>() {
 
 function createStubStore(
 	getSiteContent: () => Promise<SiteContent>,
-	getMessages?: () => Promise<ContactMessage[]>
+	getMessages?: () => Promise<ContactMessage[]>,
+	getUnreadMessageCount?: () => Promise<number>
 ): ContentStore {
 	const unimplemented = async () => {
 		throw new Error('Unexpected store method call in cache test');
@@ -37,6 +40,7 @@ function createStubStore(
 		saveStackGroup: unimplemented,
 		deleteStackGroup: unimplemented,
 		getMessages: getMessages ?? unimplemented,
+		getUnreadMessageCount: getUnreadMessageCount ?? unimplemented,
 		saveMessage: unimplemented,
 		setMessageRead: unimplemented,
 		setMessagesRead: unimplemented,
@@ -136,25 +140,28 @@ describe('content repository cache invalidation', () => {
 		expect(getSiteContent).toHaveBeenCalledTimes(2);
 	});
 
-	it('coalesces parallel admin layout + page reads within a single request without sharing across requests', async () => {
+	it('caches and coalesces unread message counts and invalidates cleanly on mutations', async () => {
 		const getSiteContent = vi.fn(async () => createDefaultContent());
-		const getMessages = vi.fn(async (): Promise<ContactMessage[]> => []);
-		setContentStoreForTests(createStubStore(getSiteContent, getMessages));
+		const getUnreadMessageCount = vi
+			.fn<() => Promise<number>>()
+			.mockResolvedValueOnce(3)
+			.mockResolvedValueOnce(1);
+		setContentStoreForTests(createStubStore(getSiteContent, undefined, getUnreadMessageCount));
 
-		const req1Locals: App.Locals = { admin: { email: 'hello@erez.ac', exp: 9_999_999_999 } };
-		const req2Locals: App.Locals = { admin: { email: 'hello@erez.ac', exp: 9_999_999_999 } };
-
-		await Promise.all([
-			getAdminRequestSite(req1Locals),
-			getAdminRequestSite(req1Locals),
-			getAdminRequestMessages(req1Locals),
-			getAdminRequestMessages(req1Locals)
+		const [first, second] = await Promise.all([
+			getCachedUnreadMessageCount(),
+			getCachedUnreadMessageCount()
 		]);
-		expect(getSiteContent).toHaveBeenCalledTimes(1);
-		expect(getMessages).toHaveBeenCalledTimes(1);
+		expect(first).toBe(3);
+		expect(second).toBe(3);
+		expect(getUnreadMessageCount).toHaveBeenCalledTimes(1);
 
-		await Promise.all([getAdminRequestSite(req2Locals), getAdminRequestMessages(req2Locals)]);
-		expect(getSiteContent).toHaveBeenCalledTimes(2);
-		expect(getMessages).toHaveBeenCalledTimes(2);
+		setCachedUnreadMessageCount(5);
+		expect(await getCachedUnreadMessageCount()).toBe(5);
+		expect(getUnreadMessageCount).toHaveBeenCalledTimes(1);
+
+		invalidateUnreadMessageCount();
+		expect(await getCachedUnreadMessageCount()).toBe(1);
+		expect(getUnreadMessageCount).toHaveBeenCalledTimes(2);
 	});
 });

@@ -5,7 +5,12 @@ import { getConfig } from '$lib/server/env';
 import { evaluateHostPolicy } from '$lib/server/host';
 import { type Handle, redirect } from '@sveltejs/kit';
 
-const PUBLIC_ADMIN_PATHS = ['/admin/login', '/admin/auth/google', '/admin/auth/callback'];
+const PUBLIC_ADMIN_PATHS = [
+	'/admin/login',
+	'/admin/auth/google',
+	'/admin/auth/callback',
+	'/admin/auth/logout'
+];
 
 function isAdminPath(pathname: string): boolean {
 	return pathname === '/admin' || pathname.startsWith('/admin/');
@@ -56,8 +61,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	} else {
 		response = await resolve(event, {
 			transformPageChunk: ({ html }) => {
-				const lang = pathname === '/fi' || pathname.startsWith('/fi/') ? 'fi' : 'en';
-				return html.replace('<html lang="en">', `<html lang="${lang}">`);
+				if (pathname === '/fi' || pathname.startsWith('/fi/')) {
+					return html.replace('<html lang="en">', '<html lang="fi">');
+				}
+				return html;
 			}
 		});
 	}

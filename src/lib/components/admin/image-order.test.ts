@@ -3,6 +3,7 @@ import {
 	insertionSlotToTargetIndex,
 	isExactIdPermutation,
 	moveItem,
+	reorderByDirection,
 	resolveVerticalDropSlot
 } from './image-order';
 
@@ -44,5 +45,26 @@ describe('image-order helpers', () => {
 		expect(isExactIdPermutation(current, ['img-1', 'img-2', 'img-3', 'img-4'])).toBe(false);
 		expect(isExactIdPermutation(current, ['img-1', 'img-1', 'img-3'])).toBe(false);
 		expect(isExactIdPermutation(current, ['img-1', 'img-2', 'unknown'])).toBe(false);
+	});
+
+	it('swaps items by direction and normalizes sortOrder to contiguous 0..N-1', () => {
+		const items = [
+			{ id: 'a', sortOrder: 10 },
+			{ id: 'b', sortOrder: 10 },
+			{ id: 'c', sortOrder: 42 }
+		];
+		expect(reorderByDirection(items, 'b', 'up')).toEqual([
+			{ id: 'b', sortOrder: 0 },
+			{ id: 'a', sortOrder: 1 },
+			{ id: 'c', sortOrder: 2 }
+		]);
+		expect(reorderByDirection(items, 'b', 'down')).toEqual([
+			{ id: 'a', sortOrder: 0 },
+			{ id: 'c', sortOrder: 1 },
+			{ id: 'b', sortOrder: 2 }
+		]);
+		expect(reorderByDirection(items, 'a', 'up')).toBeNull();
+		expect(reorderByDirection(items, 'c', 'down')).toBeNull();
+		expect(reorderByDirection(items, 'missing', 'up')).toBeNull();
 	});
 });

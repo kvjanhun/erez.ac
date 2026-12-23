@@ -1,7 +1,11 @@
 import { safeDocIdSchema } from '$lib/schemas/content';
 import { requireAdmin } from '$lib/server/auth/session';
-import { getAdminRequestMessages, getAdminRequestSite } from '$lib/server/content/admin-request';
-import { getContentStore } from '$lib/server/content/repository';
+import {
+	getCachedSiteContent,
+	getContentStore,
+	invalidateUnreadMessageCount,
+	setCachedUnreadMessageCount
+} from '$lib/server/content/repository';
 import { updateSectionVisibility } from '$lib/server/content/sections';
 import { getConfig } from '$lib/server/env';
 import { fail } from '@sveltejs/kit';
@@ -11,9 +15,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 	requireAdmin(locals);
 	const cfg = getConfig();
 	const [messages, site] = await Promise.all([
-		getAdminRequestMessages(locals),
-		getAdminRequestSite(locals)
+		getContentStore().getMessages(),
+		getCachedSiteContent()
 	]);
+	setCachedUnreadMessageCount(messages.filter((m) => !m.read).length);
 	return {
 		messages,
 		contactEnabled: site.profile.sections.contact,
@@ -44,6 +49,7 @@ export const actions: Actions = {
 		}
 
 		const updated = await getContentStore().setMessageRead(parsedId.data, nextRead);
+		invalidateUnreadMessageCount();
 		if (!updated) {
 			return fail(404, { error: 'Message not found.' });
 		}
@@ -60,6 +66,7 @@ export const actions: Actions = {
 		}
 
 		await getContentStore().deleteMessage(parsedId.data);
+		invalidateUnreadMessageCount();
 		return { saved: 'Message deleted.' };
 	},
 
@@ -76,11 +83,34 @@ export const actions: Actions = {
 		}
 
 		const updated = await getContentStore().setMessagesRead(ids, true);
+		invalidateUnreadMessageCount();
 		if (updated === 0) {
 			return { saved: 'All target messages are already marked as read.' };
 		}
 		return {
 			saved: updated === 1 ? 'Marked 1 message as read.' : `Marked ${updated} messages as read.`
+		};
+	},
+
+	bulkMarkUnread: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const ids = fd
+			.getAll('ids')
+			.map((v) => safeDocIdSchema.safeParse(String(v)))
+			.filter((r) => r.success)
+			.map((r) => r.data);
+		if (ids.length === 0) {
+			return fail(400, { error: 'No messages to mark as unread.' });
+		}
+
+		const updated = await getContentStore().setMessagesRead(ids, false);
+		invalidateUnreadMessageCount();
+		if (updated === 0) {
+			return { saved: 'All target messages are already marked as unread.' };
+		}
+		return {
+			saved: updated === 1 ? 'Marked 1 message as unread.' : `Marked ${updated} messages as unread.`
 		};
 	},
 
@@ -97,6 +127,7 @@ export const actions: Actions = {
 		}
 
 		const deleted = await getContentStore().deleteMessages(ids);
+		invalidateUnreadMessageCount();
 		return {
 			saved:
 				deleted === 0

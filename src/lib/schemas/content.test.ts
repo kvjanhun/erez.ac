@@ -128,6 +128,19 @@ describe('content & contact Zod schemas', () => {
 			}).success
 		).toBe(true);
 
+		// FormData normalizes textarea newlines to CRLF (\r\n); 495 logical chars with 8 newlines (503 wire chars) must pass
+		const multiline495 = Array.from({ length: 9 }, (_, i) => `${i}${'x'.repeat(53)}`).join('\r\n');
+		expect(multiline495.length).toBe(502);
+		const multilineParsed = contactFormSchema.safeParse({
+			contact: 'ada@example.com',
+			message: multiline495
+		});
+		expect(multilineParsed.success).toBe(true);
+		if (multilineParsed.success) {
+			expect(multilineParsed.data.message.length).toBe(494);
+			expect(multilineParsed.data.message).not.toContain('\r');
+		}
+
 		// Rejects missing contact, short message, and messages exceeding 500 chars
 		expect(
 			contactFormSchema.safeParse({

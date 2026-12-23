@@ -2,6 +2,7 @@ import { type Challenge, type Solution, solveChallenge } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
 
 const EXPIRY_BUFFER_MS = 30_000;
+const WORKER_TIMEOUT_MS = 10_000;
 
 interface CachedSolution {
 	payload: string;
@@ -9,7 +10,7 @@ interface CachedSolution {
 }
 
 let cached: CachedSolution | null = null;
-let inflight: Promise<CachedSolution> | null = null;
+let inflight: Promise<CachedSolution | null> | null = null;
 
 function encodePayload(challenge: Challenge, solution: Solution): string {
 	const json = JSON.stringify({ challenge, solution });
@@ -26,7 +27,14 @@ function solveInWorker(challenge: Challenge): Promise<Solution> {
 		const worker = new Worker(new URL('./altcha.worker.ts', import.meta.url), {
 			type: 'module'
 		});
+		const timer = setTimeout(() => {
+			worker.terminate();
+			reject(new Error('Verification worker timed out.'));
+		}, WORKER_TIMEOUT_MS);
+		const finish = () => clearTimeout(timer);
+
 		worker.onmessage = (event: MessageEvent<{ solution?: Solution; error?: string }>) => {
+			finish();
 			worker.terminate();
 			if (event.data.solution) {
 				resolve(event.data.solution);
@@ -35,6 +43,7 @@ function solveInWorker(challenge: Challenge): Promise<Solution> {
 			}
 		};
 		worker.onerror = (err) => {
+			finish();
 			worker.terminate();
 			reject(err instanceof Error ? err : new Error('Verification worker error.'));
 		};
@@ -90,7 +99,7 @@ export function prefetchAltchaChallenge(): void {
 	inflight = fetchAndSolve()
 		.catch(() => {
 			cached = null;
-			return null as unknown as CachedSolution;
+			return null;
 		})
 		.finally(() => {
 			inflight = null;

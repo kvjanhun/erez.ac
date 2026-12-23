@@ -14,7 +14,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN pnpm build
-RUN pnpm prune --prod
+RUN pnpm prune --prod && rm -f node_modules/simple-icons/index.js node_modules/simple-icons/index.mjs node_modules/simple-icons/*.d.ts
 
 FROM node:22-alpine AS runner
 WORKDIR /app

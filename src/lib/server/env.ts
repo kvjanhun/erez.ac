@@ -1,6 +1,10 @@
 import { env as privateEnv } from '$env/dynamic/private';
 import { env as publicEnv } from '$env/dynamic/public';
 
+export const MIN_SESSION_SECRET_LENGTH = 32;
+
+let warnedShortProdSecret = false;
+
 export interface AppConfig {
 	siteUrl: string;
 	hasConfiguredSiteUrl: boolean;
@@ -38,6 +42,13 @@ export function getConfig(): AppConfig {
 	const configuredSecret = privateEnv.SESSION_SECRET?.trim();
 	const sessionSecret =
 		configuredSecret || (isProd ? '' : 'dev-only-insecure-session-secret-change-in-prod-32');
+
+	if (isProd && sessionSecret.length < MIN_SESSION_SECRET_LENGTH && !warnedShortProdSecret) {
+		warnedShortProdSecret = true;
+		console.error(
+			`[env] SESSION_SECRET must be at least ${MIN_SESSION_SECRET_LENGTH} characters in production.`
+		);
+	}
 
 	return {
 		siteUrl: resolveSiteUrl(),

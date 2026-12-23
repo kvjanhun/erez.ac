@@ -106,7 +106,7 @@ test('public 1:3 / 2:3 folio renders cleanly across all views and EN/FI locales'
 	await enProjectsLink.click();
 	await expect(page).toHaveURL(/\/projects$/);
 	await expect(page).toHaveTitle('Projects — Konsta Janhunen');
-	await expect(page.locator('main h1')).toHaveCount(0);
+	await expect(page.locator('main h1.visually-hidden')).toHaveText('Projects');
 	await expect(page.getByRole('heading', { name: 'Sanakenno' })).toBeVisible();
 
 	await page.getByRole('link', { name: /Tech Stack/i }).click();
@@ -870,6 +870,10 @@ test('project image gallery shows truncated captions with expand icon, cycles im
 		// Thumbnails show truncated caption beginning + expand symbol instead of visible "Expand" text
 		const triggers = page.locator('button.media-trigger');
 		await expect(triggers).toHaveCount(2);
+		// First project card's lead image boosts LCP priority and avoids loading="lazy"
+		const leadImg = triggers.first().locator('img.project-photo');
+		await expect(leadImg).toHaveAttribute('fetchpriority', 'high');
+		await expect(leadImg).not.toHaveAttribute('loading', 'lazy');
 		await expect(page.locator('.zoom-chip')).toHaveCount(0);
 		await expect(triggers.first().locator('.media-caption')).toContainText(
 			'Daily puzzle board with synced streak progress'
@@ -1296,5 +1300,91 @@ test('project cards always show at most 3 images side-by-side or stacked, and ad
 			await expect(card.locator('.img-card')).toHaveCount(remaining - 1);
 			remaining -= 1;
 		}
+	}
+});
+
+test('wrapped 12-icon project tech stack aligns edge tooltips without mobile horizontal overflow', async ({
+	page
+}) => {
+	const extraTechs = [
+		'Docker',
+		'GitHub',
+		'Hono',
+		'Node.js',
+		'PostgreSQL',
+		'Python',
+		'Svelte',
+		'Tailwind CSS'
+	];
+
+	await page.goto('/admin/login');
+	await page.getByRole('button', { name: /Local Dev Sign-In/i }).click();
+	await expect(page).toHaveURL(/\/admin$/);
+
+	await page.goto('/admin/projects');
+	const sanakennoCard = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+	const techEditor = sanakennoCard.locator('fieldset.tech-editor');
+
+	try {
+		for (const techName of extraTechs) {
+			if ((await techEditor.getByRole('button', { name: `Remove ${techName}` }).count()) > 0) {
+				continue;
+			}
+			await techEditor.getByRole('searchbox', { name: /Add technology/i }).fill(techName);
+			await techEditor
+				.locator('.tech-results')
+				.getByRole('button', { name: techName, exact: true })
+				.first()
+				.click();
+		}
+		await expect(techEditor.locator('.tech-selected li')).toHaveCount(12);
+		await sanakennoCard.getByRole('button', { name: 'Save Project' }).click();
+		await expect(page.getByRole('status').first()).toContainText(/Project "Sanakenno" saved/i);
+
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.goto('/projects');
+
+		const stackList = page
+			.locator('article.showcase-card', { hasText: 'Sanakenno' })
+			.locator('ul.tech-stack');
+		const badges = stackList.locator('.tech');
+		await expect(badges).toHaveCount(12);
+
+		// Confirm icons wrap onto multiple rows at 390px and edge items get data-edge without overflow
+		const rowTops = await badges.evaluateAll((els) =>
+			els.map((el) => Math.round(el.getBoundingClientRect().top))
+		);
+		expect(new Set(rowTops).size).toBeGreaterThanOrEqual(2);
+
+		// Focus first item of row 2 (left edge) and last item of row 1 (right edge)
+		const firstRowTop = rowTops[0] ?? 0;
+		const row2StartIdx = rowTops.findIndex((top) => top > firstRowTop + 4);
+		expect(row2StartIdx).toBeGreaterThan(0);
+
+		const row2Start = badges.nth(row2StartIdx);
+		await row2Start.focus();
+		await expect(row2Start).toHaveAttribute('data-edge', 'start');
+
+		const row1End = badges.nth(row2StartIdx - 1);
+		await row1End.focus();
+		await expect(row1End).toHaveAttribute('data-edge', 'end');
+
+		const overflow = await page.evaluate(
+			() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+		);
+		expect(overflow).toBeLessThanOrEqual(0);
+	} finally {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await page.goto('/admin/projects');
+		const card = page.locator('article.card', { hasText: 'Sanakenno' }).first();
+		const editor = card.locator('fieldset.tech-editor');
+		for (const techName of extraTechs) {
+			const removeBtn = editor.getByRole('button', { name: `Remove ${techName}` });
+			if ((await removeBtn.count()) > 0) {
+				await removeBtn.first().click();
+			}
+		}
+		await card.getByRole('button', { name: 'Save Project' }).click();
+		await expect(page.getByRole('status').first()).toContainText(/Project "Sanakenno" saved/i);
 	}
 });

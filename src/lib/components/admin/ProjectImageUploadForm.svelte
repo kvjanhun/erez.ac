@@ -1,7 +1,9 @@
 <script lang="ts">
 import { enhance } from '$app/forms';
+import { optimizeImageForUpload } from '$lib/client/image-optimize';
 import UploadIcon from '~icons/hugeicons/upload-04';
-import { type AdminFeedback, getUnexpectedActionError } from './confirm.svelte';
+import { createAdminFormEnhance } from './admin-form.svelte';
+import type { AdminFeedback } from './confirm.svelte';
 
 interface Props {
 	projectId: string;
@@ -12,13 +14,8 @@ interface Props {
 const { projectId, hasExisting, onFeedback }: Props = $props();
 
 let uploading = $state(false);
-
-function extractActionMessage(data: unknown): AdminFeedback | null {
-	if (!data || typeof data !== 'object') return null;
-	if ('error' in data && typeof data.error === 'string') return { error: data.error };
-	if ('saved' in data && typeof data.saved === 'string') return { saved: data.saved };
-	return null;
-}
+let optimizeUpload = $state(true);
+let optimizeInputEl = $state<HTMLInputElement | undefined>();
 </script>
 
 <form
@@ -27,23 +24,25 @@ function extractActionMessage(data: unknown): AdminFeedback | null {
 	enctype="multipart/form-data"
 	class="grid upload-form"
 	class:has-existing={hasExisting}
-	use:enhance={() => {
-		onFeedback(null);
-		uploading = true;
-		return async ({ result, update }) => {
-			uploading = false;
-			const unexpectedErr = getUnexpectedActionError(result, 'Image upload failed.');
-			if (unexpectedErr) {
-				onFeedback({ error: unexpectedErr });
-				return;
+	use:enhance={createAdminFormEnhance({
+		fallbackError: 'Image upload failed.',
+		reset: 'on-success',
+		setSaving: (active) => (uploading = active),
+		beforeSubmit: async ({ formData }) => {
+			if (!optimizeUpload) return;
+			const raw = formData.get('image');
+			if (raw instanceof File && raw.size > 0) {
+				const optimized = await optimizeImageForUpload(raw);
+				if (optimized !== raw) {
+					formData.set('image', optimized);
+				}
 			}
-			await update({ reset: result.type === 'success' });
-			if (result.type === 'success' || result.type === 'failure') {
-				const fb = extractActionMessage(result.data);
-				if (fb) onFeedback(fb);
-			}
-		};
-	}}
+		},
+		onFeedback,
+		onSuccess: () => {
+			if (optimizeInputEl) optimizeInputEl.checked = optimizeUpload;
+		}
+	})}
 >
 	<input type="hidden" name="projectId" value={projectId} />
 	<div class="field">
@@ -56,6 +55,15 @@ function extractActionMessage(data: unknown): AdminFeedback | null {
 			required
 		/>
 	</div>
+	<label class="check-label">
+		<input
+			type="checkbox"
+			bind:this={optimizeInputEl}
+			checked={optimizeUpload}
+			onchange={(e) => (optimizeUpload = e.currentTarget.checked)}
+		/>
+		Optimize before upload (WebP, max 2400px)
+	</label>
 	<div class="two-col">
 		<div class="field">
 			<label for={`alt-en-${projectId}`}>Alt Text (EN)</label>

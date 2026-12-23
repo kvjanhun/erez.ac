@@ -126,12 +126,13 @@ function createFakeFirestore(initial?: Record<string, Record<string, Record<stri
 						}
 					};
 				},
-				where(field: string, op: '<', value: string) {
+				where(field: string, op: '<' | '==', value: unknown) {
 					return {
 						async get() {
 							const entries = [...getCol(colName).entries()].filter(([, data]) => {
 								const raw = data[field];
-								if (typeof raw !== 'string') return false;
+								if (op === '==') return raw === value;
+								if (typeof raw !== 'string' || typeof value !== 'string') return false;
 								if (op === '<') return raw < value;
 								return false;
 							});
@@ -333,11 +334,13 @@ describe('FirestoreContentStore contract', () => {
 
 		const loaded = await contentStore.getMessages(NOW);
 		expect(loaded.map((m) => m.id)).toEqual(['msg-newer', 'msg-older']);
+		expect(await contentStore.getUnreadMessageCount(NOW)).toBe(2);
 		// Returned ContactMessage remains pure JSON-serializable without non-POJO Timestamp fields
 		expect('expireAt' in (loaded[0] ?? {})).toBe(false);
 		expect(errSpy).toHaveBeenCalledTimes(1);
 
 		expect(await contentStore.setMessageRead('msg-newer', true, NOW)).toBe(true);
+		expect(await contentStore.getUnreadMessageCount(NOW)).toBe(1);
 		expect(await contentStore.setMessageRead('missing-id', true, NOW)).toBe(false);
 		expect(store.get('messages')?.get('msg-newer')?.expireAt).toBeInstanceOf(Timestamp);
 		const afterRead = await contentStore.getMessages(NOW);
@@ -463,6 +466,7 @@ describe('FirestoreContentStore contract', () => {
 		});
 
 		const contentStore = new FirestoreContentStore(db);
+		expect(await contentStore.getUnreadMessageCount(NOW)).toBe(1);
 		const messages = await contentStore.getMessages(NOW);
 
 		// Only messages <= 365 days survive; expired docs are permanently removed from Firestore

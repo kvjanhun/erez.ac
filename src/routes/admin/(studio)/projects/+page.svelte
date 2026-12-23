@@ -1,14 +1,12 @@
 <script lang="ts">
 import { enhance } from '$app/forms';
 import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+import AdminFeedbackBanner from '$lib/components/admin/AdminFeedbackBanner.svelte';
 import ProjectCardEditor from '$lib/components/admin/ProjectCardEditor.svelte';
-import {
-	type AdminFeedback,
-	createConfirmState,
-	getUnexpectedActionError
-} from '$lib/components/admin/confirm.svelte';
+import TechStackEditor from '$lib/components/admin/TechStackEditor.svelte';
+import { createAdminFormEnhance } from '$lib/components/admin/admin-form.svelte';
+import { type AdminFeedback, createConfirmState } from '$lib/components/admin/confirm.svelte';
 import PlusIcon from '~icons/hugeicons/plus-sign';
-import CheckIcon from '~icons/hugeicons/tick-02';
 import type { ActionData, PageData } from './$types';
 
 const { data, form: actionForm }: { data: PageData; form: ActionData } = $props();
@@ -24,15 +22,7 @@ let newUrlLabel = $state('');
 let newSummaryEn = $state('');
 let newSummaryFi = $state('');
 let newPublished = $state(true);
-
-const savedText = $derived(
-	feedback?.error
-		? undefined
-		: (feedback?.saved ?? (actionForm && 'saved' in actionForm ? actionForm.saved : undefined))
-);
-const errorText = $derived(
-	feedback?.error ?? (actionForm && 'error' in actionForm ? actionForm.error : undefined)
-);
+let newStackReset = $state(0);
 </script>
 
 <svelte:head>
@@ -52,19 +42,13 @@ const errorText = $derived(
 		</div>
 	{/if}
 
-	{#if savedText}
-		<div class="stage-banner ok" role="status" aria-live="polite">
-			<CheckIcon width={16} height={16} aria-hidden="true" />
-			<span>{savedText}</span>
-		</div>
-	{/if}
-	{#if errorText}
-		<div class="stage-banner err" role="alert">{errorText}</div>
-	{/if}
+	<AdminFeedbackBanner {feedback} {actionForm} />
 
-	{#each data.projects as project (project.id)}
+	{#each data.projects as project, index (project.id)}
 		<ProjectCardEditor
 			{project}
+			{index}
+			total={data.projects.length}
 			techCatalog={data.techCatalog}
 			confirmAction={confirm.enhance}
 			onFeedback={(fb) => (feedback = fb)}
@@ -77,41 +61,31 @@ const errorText = $derived(
 			method="POST"
 			action="?/createProject"
 			class="grid"
-			use:enhance={() => {
-				feedback = null;
-				createErrors = {};
-				creating = true;
-				return async ({ result, update }) => {
-					creating = false;
-					const unexpectedErr = getUnexpectedActionError(
-						result,
-						'Could not create project. Please try again.'
-					);
-					if (unexpectedErr) {
-						feedback = { error: unexpectedErr };
-						return;
-					}
-					const ok = result.type === 'success';
-					await update({ reset: ok });
-					if (ok) {
-						newId = '';
-						newTitle = '';
-						newUrl = '';
-						newUrlLabel = '';
-						newSummaryEn = '';
-						newSummaryFi = '';
-						newPublished = true;
-						if (result.data) feedback = result.data as AdminFeedback;
-					} else if (result.type === 'failure' && result.data) {
-						const d = result.data as {
-							error?: string;
-							createErrors?: { id?: string; title?: string; url?: string };
-						};
-						createErrors = d.createErrors ?? {};
-						if (d.error) feedback = { error: d.error };
-					}
-				};
-			}}
+			use:enhance={createAdminFormEnhance<{
+				error?: string;
+				createErrors?: { id?: string; title?: string; url?: string };
+			}>({
+				fallbackError: 'Could not create project. Please try again.',
+				reset: 'on-success',
+				setSaving: (active) => (creating = active),
+				onStart: () => {
+					createErrors = {};
+				},
+				onFeedback: (fb) => (feedback = fb),
+				onSuccess: () => {
+					newId = '';
+					newTitle = '';
+					newUrl = '';
+					newUrlLabel = '';
+					newSummaryEn = '';
+					newSummaryFi = '';
+					newPublished = true;
+					newStackReset += 1;
+				},
+				onFailure: (d) => {
+					createErrors = d?.createErrors ?? {};
+				}
+			})}
 		>
 			<div class="four-col">
 				<div class="field">
@@ -171,6 +145,12 @@ const errorText = $derived(
 					<textarea id="new-fi" name="summaryFi" rows="2" bind:value={newSummaryFi} required></textarea>
 				</div>
 			</div>
+			<TechStackEditor
+				idPrefix="new-project"
+				catalog={data.techCatalog}
+				stack={[]}
+				resetVersion={newStackReset}
+			/>
 			<div class="row-head">
 				<label class="check-label">
 					<input type="checkbox" name="published" bind:checked={newPublished} />

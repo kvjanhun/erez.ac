@@ -20,6 +20,7 @@ export interface ContentStore {
 	saveStackGroup(group: StackGroup): Promise<void>;
 	deleteStackGroup(id: string): Promise<void>;
 	getMessages(now?: number): Promise<ContactMessage[]>;
+	getUnreadMessageCount(now?: number): Promise<number>;
 	saveMessage(message: ContactMessage): Promise<void>;
 	setMessageRead(id: string, read: boolean, now?: number): Promise<boolean>;
 	setMessagesRead(ids: string[], read: boolean, now?: number): Promise<number>;
@@ -33,6 +34,10 @@ let storeSingleton: ContentStore | null = null;
 let cachedContent: { data: SiteContent; expiresAt: number } | null = null;
 let inflightLoad: Promise<SiteContent> | null = null;
 let cacheGeneration = 0;
+
+let cachedUnreadCount: { count: number; expiresAt: number } | null = null;
+let inflightUnreadCount: Promise<number> | null = null;
+let unreadCountGeneration = 0;
 
 export function getContentStore(): ContentStore {
 	if (storeSingleton) return storeSingleton;
@@ -48,12 +53,50 @@ export function getContentStore(): ContentStore {
 export function setContentStoreForTests(store: ContentStore | null): void {
 	storeSingleton = store;
 	invalidateContentCache();
+	invalidateUnreadMessageCount();
 }
 
 export function invalidateContentCache(): void {
 	cacheGeneration += 1;
 	cachedContent = null;
 	inflightLoad = null;
+}
+
+export function invalidateUnreadMessageCount(): void {
+	unreadCountGeneration += 1;
+	cachedUnreadCount = null;
+	inflightUnreadCount = null;
+}
+
+export function setCachedUnreadMessageCount(count: number): void {
+	unreadCountGeneration += 1;
+	cachedUnreadCount = { count, expiresAt: Date.now() + CACHE_TTL_MS };
+	inflightUnreadCount = null;
+}
+
+export async function getCachedUnreadMessageCount(): Promise<number> {
+	const now = Date.now();
+	if (cachedUnreadCount && cachedUnreadCount.expiresAt > now) {
+		return cachedUnreadCount.count;
+	}
+	if (!inflightUnreadCount) {
+		const generation = unreadCountGeneration;
+		const loadPromise = getContentStore()
+			.getUnreadMessageCount(now)
+			.then((count) => {
+				if (generation === unreadCountGeneration) {
+					cachedUnreadCount = { count, expiresAt: Date.now() + CACHE_TTL_MS };
+				}
+				return count;
+			})
+			.finally(() => {
+				if (inflightUnreadCount === loadPromise) {
+					inflightUnreadCount = null;
+				}
+			});
+		inflightUnreadCount = loadPromise;
+	}
+	return inflightUnreadCount;
 }
 
 export async function getFreshSiteContent(): Promise<SiteContent> {

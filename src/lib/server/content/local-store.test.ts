@@ -187,5 +187,7 @@ describe('LocalJsonContentStore resilience', () => {
 		});
 		expect(await store.setMessagesRead(['old-bulk', 'recent'], true, NOW)).toBe(1);
 		expect((await store.getMessages(NOW)).map((m) => m.id)).toEqual(['recent', 'boundary']);
+		expect(await store.getUnreadMessageCount(NOW)).toBe(1);
+		await expect(store.deleteProject('bad/id')).rejects.toThrow();
 	});
 });

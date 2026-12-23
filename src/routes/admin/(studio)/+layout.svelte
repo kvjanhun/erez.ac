@@ -1,6 +1,8 @@
 <script lang="ts">
 import '$lib/styles/admin.css';
 import { page } from '$app/state';
+import { createThemeState } from '$lib/client/theme.svelte';
+import LightSwitch from '$lib/components/LightSwitch.svelte';
 import type { Snippet } from 'svelte';
 import ArrowUpRightIcon from '~icons/hugeicons/arrow-up-right-01';
 import LayoutGridIcon from '~icons/hugeicons/dashboard-square-01';
@@ -9,9 +11,12 @@ import InboxIcon from '~icons/hugeicons/inbox';
 import LayersIcon from '~icons/hugeicons/layers-01';
 import LogOutIcon from '~icons/hugeicons/logout-03';
 import UserIcon from '~icons/hugeicons/user';
+import MoonIcon from '~icons/solar/moon-line-duotone';
+import SunIcon from '~icons/solar/sun-2-line-duotone';
 import type { LayoutData } from './$types';
 
 const { data, children }: { data: LayoutData; children: Snippet } = $props();
+const theme = createThemeState();
 
 const navItems = $derived([
 	{ href: '/admin', label: 'Profile & Intro', icon: UserIcon, badge: 0, hidden: false },
@@ -78,6 +83,19 @@ const navItems = $derived([
 		</nav>
 
 		<div class="bar-right">
+			<LightSwitch
+				checked={theme.dark}
+				themeDriven={true}
+				label="Toggle color theme"
+				onclick={theme.toggle}
+			>
+				{#snippet start()}
+					<SunIcon width={14} height={14} aria-hidden="true" />
+				{/snippet}
+				{#snippet end()}
+					<MoonIcon width={14} height={14} aria-hidden="true" />
+				{/snippet}
+			</LightSwitch>
 			<a href="/" class="bar-link" target="_blank" rel="noreferrer">
 				<span>Live site</span>
 				<ArrowUpRightIcon width={14} height={14} aria-hidden="true" />

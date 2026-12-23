@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { reorderByDirection } from '$lib/components/admin/image-order';
 import { galleryItemSchema, slugIdSchema } from '$lib/schemas/content';
 import { galleryFormSchema, galleryUpdateFormSchema } from '$lib/schemas/forms';
 import { requireAdmin } from '$lib/server/auth/session';
-import { getAdminRequestSite } from '$lib/server/content/admin-request';
 import {
+	getCachedSiteContent,
 	getContentStore,
 	getFreshSiteContent,
 	invalidateContentCache
@@ -15,7 +16,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAdmin(locals);
-	const { gallery } = await getAdminRequestSite(locals);
+	const { gallery } = await getCachedSiteContent();
 	return { gallery };
 };
 
@@ -101,7 +102,7 @@ export const actions: Actions = {
 			...existing,
 			title: { en: parsed.data.titleEn, fi: parsed.data.titleFi },
 			caption: { en: parsed.data.captionEn, fi: parsed.data.captionFi },
-			sortOrder: parsed.data.sortOrder,
+			sortOrder: fd.has('sortOrder') ? parsed.data.sortOrder : existing.sortOrder,
 			published: parsed.data.published,
 			updatedAt: new Date().toISOString()
 		});
@@ -112,6 +113,38 @@ export const actions: Actions = {
 			await notifySearchEngines(['/projects']);
 		}
 		return { saved: `Updated "${updated.title.en}".` };
+	},
+
+	movePhoto: async ({ request, locals }) => {
+		requireAdmin(locals);
+		const fd = await request.formData();
+		const parsedId = slugIdSchema.safeParse(String(fd.get('id') ?? ''));
+		const direction = String(fd.get('direction') ?? '');
+		if (!parsedId.success || (direction !== 'up' && direction !== 'down')) {
+			return fail(400, { error: 'Invalid photo move request.' });
+		}
+
+		const site = await getFreshSiteContent();
+		const reordered = reorderByDirection(site.gallery, parsedId.data, direction);
+		if (!reordered) {
+			return fail(400, { error: 'Photo cannot be moved further in that direction.' });
+		}
+
+		const prevOrder = new Map(site.gallery.map((g) => [g.id, g.sortOrder]));
+		const nowIso = new Date().toISOString();
+		const changed = reordered.filter((g) => prevOrder.get(g.id) !== g.sortOrder);
+		const store = getContentStore();
+		await Promise.all(
+			changed.map((g) =>
+				store.saveGalleryItem(galleryItemSchema.parse({ ...g, updatedAt: nowIso }))
+			)
+		);
+		invalidateContentCache();
+		if (site.profile.sections.projects && changed.some((g) => g.published)) {
+			await notifySearchEngines(['/projects']);
+		}
+		const moved = reordered.find((g) => g.id === parsedId.data);
+		return { saved: `Reordered "${moved?.title.en ?? parsedId.data}".` };
 	},
 
 	deletePhoto: async ({ request, locals }) => {

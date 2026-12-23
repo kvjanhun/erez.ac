@@ -1,8 +1,8 @@
 import { profileSchema, sectionVisibilitySchema } from '$lib/schemas/content';
 import { parseParagraphs, profileFormSchema, profileToFormData } from '$lib/schemas/forms';
 import { requireAdmin } from '$lib/server/auth/session';
-import { getAdminRequestSite } from '$lib/server/content/admin-request';
 import {
+	getCachedSiteContent,
 	getContentStore,
 	getFreshSiteContent,
 	invalidateContentCache
@@ -14,7 +14,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAdmin(locals);
-	const { profile } = await getAdminRequestSite(locals);
+	const { profile } = await getCachedSiteContent();
 	return {
 		profile: profileToFormData(profile),
 		sections: profile.sections,
@@ -108,10 +108,14 @@ export const actions: Actions = {
 
 		await getContentStore().saveProfile(validated);
 		invalidateContentCache();
-		const notifyPaths = ['/', '/privacy', '/licenses'];
-		if (validated.sections.projects) notifyPaths.push('/projects');
-		if (validated.sections.stack) notifyPaths.push('/stack');
-		if (validated.sections.contact) notifyPaths.push('/contact');
+		const notifyPaths = ['/'];
+		const controllerChanged =
+			existing.name !== validated.name ||
+			existing.email.en !== validated.email.en ||
+			existing.email.fi !== validated.email.fi;
+		if (controllerChanged) {
+			notifyPaths.push('/privacy');
+		}
 		await notifySearchEngines(notifyPaths);
 
 		return {

@@ -1,7 +1,10 @@
 <script lang="ts">
 import type { HighlightItem } from '$lib/schemas/content';
+import ArrowDownIcon from '~icons/hugeicons/arrow-down-02';
+import ArrowUpIcon from '~icons/hugeicons/arrow-up-02';
 import TrashIcon from '~icons/hugeicons/delete-02';
 import PlusIcon from '~icons/hugeicons/plus-sign';
+import { moveItem } from './image-order';
 
 let { items = $bindable() }: { items: HighlightItem[] } = $props();
 
@@ -25,6 +28,10 @@ function addHighlight() {
 
 function removeHighlight(index: number) {
 	items.splice(index, 1);
+}
+
+function moveHighlight(index: number, delta: -1 | 1) {
+	items = moveItem(items, index, index + delta);
 }
 </script>
 
@@ -50,6 +57,28 @@ function removeHighlight(index: number) {
 					</select>
 				</div>
 				<div class="btn-row">
+					{#if items.length > 1}
+						<button
+							type="button"
+							class="btn-ghost tiny"
+							disabled={i === 0}
+							aria-label={`Move highlight ${i + 1} up`}
+							onclick={() => moveHighlight(i, -1)}
+						>
+							<ArrowUpIcon width={13} height={13} aria-hidden="true" />
+							<span>Up</span>
+						</button>
+						<button
+							type="button"
+							class="btn-ghost tiny"
+							disabled={i === items.length - 1}
+							aria-label={`Move highlight ${i + 1} down`}
+							onclick={() => moveHighlight(i, 1)}
+						>
+							<ArrowDownIcon width={13} height={13} aria-hidden="true" />
+							<span>Down</span>
+						</button>
+					{/if}
 					<button type="button" class="btn-ghost tiny" onclick={() => removeHighlight(i)}>
 						<TrashIcon width={13} height={13} aria-hidden="true" />
 						<span>Remove</span>

@@ -1,21 +1,21 @@
 <script lang="ts">
 import { browser } from '$app/environment';
 import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+import AdminFeedbackBanner from '$lib/components/admin/AdminFeedbackBanner.svelte';
 import ContactSectionToggle from '$lib/components/admin/ContactSectionToggle.svelte';
 import MessageListItem from '$lib/components/admin/MessageListItem.svelte';
 import MessagesToolbar from '$lib/components/admin/MessagesToolbar.svelte';
-import { createConfirmState } from '$lib/components/admin/confirm.svelte';
+import { type AdminFeedback, createConfirmState } from '$lib/components/admin/confirm.svelte';
 import { DEFAULT_MESSAGE_FILTERS, type MessageFilters, filterMessages } from '$lib/messaging/inbox';
-import CheckIcon from '~icons/hugeicons/tick-02';
 import type { ActionData, PageData } from './$types';
 
-const { data, form }: { data: PageData; form: ActionData } = $props();
+const { data, form: actionForm }: { data: PageData; form: ActionData } = $props();
 const confirm = createConfirmState();
 
 let filters = $state<MessageFilters>({ ...DEFAULT_MESSAGE_FILTERS });
 let selectedIdSet = $state<Set<string>>(new Set());
 let copyFeedback = $state<{ message: string; isError: boolean } | null>(null);
-let toggleError = $state('');
+let feedback = $state<AdminFeedback | null>(null);
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
 const unreadCount = $derived(data.messages.filter((m) => !m.read).length);
@@ -30,28 +30,13 @@ const targetMessages = $derived(
 );
 const targetIds = $derived(targetMessages.map((m) => m.id));
 const targetUnreadCount = $derived(targetMessages.filter((m) => !m.read).length);
+const targetReadCount = $derived(targetMessages.filter((m) => m.read).length);
 const allVisibleSelected = $derived(
 	filteredMessages.length > 0 && selectedVisibleIds.length === filteredMessages.length
 );
 const someVisibleSelected = $derived(
 	selectedVisibleIds.length > 0 && selectedVisibleIds.length < filteredMessages.length
 );
-
-const savedText = $derived(
-	toggleError ? undefined : form && 'saved' in form ? form.saved : undefined
-);
-const errorText = $derived(toggleError || (form && 'error' in form ? form.error : undefined));
-const okBanner = $derived(
-	copyFeedback ? (copyFeedback.isError ? undefined : copyFeedback.message) : savedText
-);
-const errBanner = $derived(
-	copyFeedback ? (copyFeedback.isError ? copyFeedback.message : undefined) : errorText
-);
-
-$effect(() => {
-	void form;
-	toggleError = '';
-});
 
 $effect(() => {
 	const existingIds = new Set(data.messages.map((m) => m.id));
@@ -68,6 +53,11 @@ $effect(() => {
 		clearTimeout(copyTimer);
 	};
 });
+
+function setFeedback(fb: AdminFeedback | null) {
+	copyFeedback = null;
+	feedback = fb;
+}
 
 function toggleSelect(id: string) {
 	const next = new Set(selectedIdSet);
@@ -134,22 +124,14 @@ async function copyContact(contact: string) {
 		</div>
 	</div>
 
-	{#if okBanner}
-		<div class="stage-banner ok" role="status" aria-live="polite">
-			<CheckIcon width={16} height={16} aria-hidden="true" />
-			<span>{okBanner}</span>
-		</div>
-	{/if}
-	{#if errBanner}
-		<div class="stage-banner err" role="alert">{errBanner}</div>
-	{/if}
-
-	<ContactSectionToggle
-		enabled={data.contactEnabled}
-		onFeedback={(fb) => {
-			toggleError = fb.error ?? '';
-		}}
+	<AdminFeedbackBanner
+		{feedback}
+		{actionForm}
+		overrideOk={copyFeedback && !copyFeedback.isError ? copyFeedback.message : undefined}
+		overrideError={copyFeedback?.isError ? copyFeedback.message : undefined}
 	/>
+
+	<ContactSectionToggle enabled={data.contactEnabled} onFeedback={setFeedback} />
 
 	{#if data.messages.length > 0}
 		<MessagesToolbar
@@ -159,12 +141,14 @@ async function copyContact(contact: string) {
 			selectedCount={selectedVisibleIds.length}
 			{targetIds}
 			{targetUnreadCount}
+			{targetReadCount}
 			{allVisibleSelected}
 			{someVisibleSelected}
 			confirmAction={confirm.enhance}
 			onToggleSelectAll={toggleSelectAll}
 			onClearSelection={clearSelection}
 			onResetFilters={resetFilters}
+			onFeedback={setFeedback}
 		/>
 
 		{#if filteredMessages.length > 0}
@@ -177,6 +161,7 @@ async function copyContact(contact: string) {
 							confirmAction={confirm.enhance}
 							onToggleSelect={toggleSelect}
 							onCopyContact={copyContact}
+							onFeedback={setFeedback}
 						/>
 					{/each}
 				</ul>
@@ -201,7 +186,10 @@ async function copyContact(contact: string) {
 	title={confirm.pending?.title ?? ''}
 	message={confirm.pending?.message ?? ''}
 	confirmLabel={confirm.pending?.confirmLabel}
-	onConfirm={confirm.confirm}
+	onConfirm={() => {
+		setFeedback(null);
+		confirm.confirm();
+	}}
 	onCancel={confirm.cancel}
 />
 
